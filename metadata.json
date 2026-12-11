@@ -1,0 +1,6 @@
+{
+  "name": "Party Stay",
+  "description": "Live voice chat rooms, social gifting, agencies, families, and entertainment community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

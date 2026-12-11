@@ -1,0 +1,27 @@
+{
+  "name": "party-stay-agora-token-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Secure server-side Agora RTC Voice-Only token generator and 1,000 concurrent user tracker for PARTY STAY.",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "test": "tsx --test src/index.test.ts"
+  },
+  "dependencies": {
+    "agora-token": "^2.0.5",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.2.0",
+    "firebase-functions": "^6.3.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

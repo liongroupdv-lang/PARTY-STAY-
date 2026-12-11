@@ -1,0 +1,785 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'liongroupdv@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // 3. Admins
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isAdmin() &&
+        incoming().uid == uid &&
+        isValidString(incoming().email, 3, 120) &&
+        isValidString(incoming().grantedBy, 1, 128) &&
+        isValidTimestamp(incoming().createdAt);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 4. Global App Config
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(configId) && isAdmin() &&
+        incoming().diamondRatePerUsd is int && incoming().diamondRatePerUsd >= 100 && incoming().diamondRatePerUsd <= 100000 &&
+        (!('bdtPerUsdCents' in incoming()) || (incoming().bdtPerUsdCents is int && incoming().bdtPerUsdCents >= 100 && incoming().bdtPerUsdCents <= 1000000)) &&
+        incoming().agencyHostCommissionPct is int && incoming().agencyHostCommissionPct >= 0 && incoming().agencyHostCommissionPct <= 50 &&
+        incoming().agencyInviteCommissionPct is int && incoming().agencyInviteCommissionPct >= 0 && incoming().agencyInviteCommissionPct <= 50 &&
+        isValidString(incoming().announcementTitle, 1, 120) &&
+        isValidString(incoming().announcementBody, 1, 500) &&
+        incoming().maintenanceMode is bool &&
+        (!('welcomeRewards' in incoming()) || (incoming().welcomeRewards is list && incoming().welcomeRewards.size() == 7)) &&
+        isValidTimestamp(incoming().updatedAt);
+    }
+
+    // 5. Private User Accounts & Server-Protected Wallet (/users/{userId})
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (!('email' in data) || isValidString(data.email, 0, 120)) &&
+        (!('phoneNumber' in data) || isValidString(data.phoneNumber, 0, 32)) &&
+        (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+        (!('countryCode' in data) || isValidString(data.countryCode, 0, 10)) &&
+        (!('countryName' in data) || isValidString(data.countryName, 0, 64)) &&
+        data.coins is int && data.coins >= 0 && data.coins <= 1000000000 &&
+        data.diamonds is int && data.diamonds >= 0 && data.diamonds <= 1000000000 &&
+        data.earningsUsdCents is int && data.earningsUsdCents >= 0 && data.earningsUsdCents <= 1000000000 &&
+        data.role in ['user', 'host', 'agency_owner', 'admin', 'mother_admin'] &&
+        data.banned is bool &&
+        (!('lastTxId' in data) || isValidString(data.lastTxId, 0, 128)) &&
+        (!('welcomeRewardEligible' in data) || data.welcomeRewardEligible is bool) &&
+        (!('registeredAtMillis' in data) || (data.registeredAtMillis is int && data.registeredAtMillis >= 0)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().coins == 1000 &&
+        incoming().diamonds == 100 &&
+        incoming().earningsUsdCents == 0 &&
+        incoming().role == 'user' &&
+        incoming().banned == false &&
+        incoming().keys().hasAll(['userId', 'coins', 'diamonds', 'earningsUsdCents', 'role', 'banned', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'phoneNumber', 'phoneVerified', 'countryCode', 'countryName', 'coins', 'diamonds', 'earningsUsdCents', 'role', 'banned', 'lastTxId', 'welcomeRewardEligible', 'registeredAtMillis', 'createdAt', 'updatedAt']) &&
+        isValidUserAccount(incoming());
+
+      allow update: if isValidId(userId) && isSignedIn() &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          // Owner updating contact/phone/country setup
+          (
+            isOwner(userId) &&
+            incoming().coins == existing().coins &&
+            incoming().diamonds == existing().diamonds &&
+            incoming().earningsUsdCents == existing().earningsUsdCents &&
+            incoming().role == existing().role &&
+            incoming().banned == existing().banned &&
+            incoming().get('welcomeRewardEligible', false) == existing().get('welcomeRewardEligible', false) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['phoneNumber', 'phoneVerified', 'countryCode', 'countryName', 'updatedAt'])
+          ) ||
+          // Owner spending coins/diamonds on gifts, transfers, or store purchases (never increasing balance)
+          (
+            isOwner(userId) &&
+            existing().banned == false &&
+            incoming().coins <= existing().coins &&
+            incoming().diamonds <= existing().diamonds &&
+            incoming().earningsUsdCents == existing().earningsUsdCents &&
+            incoming().role == existing().role &&
+            incoming().banned == existing().banned &&
+            incoming().get('welcomeRewardEligible', false) == existing().get('welcomeRewardEligible', false) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'diamonds', 'lastTxId', 'updatedAt'])
+          ) ||
+          // Owner claiming an eligible 7-day new user welcome reward backed by welcome_transactions & welcome_rewards/progress
+          (
+            isOwner(userId) &&
+            existing().banned == false &&
+            existing().get('welcomeRewardEligible', false) == true &&
+            incoming().get('welcomeRewardEligible', false) == true &&
+            incoming().earningsUsdCents == existing().earningsUsdCents &&
+            incoming().role == existing().role &&
+            incoming().banned == existing().banned &&
+            incoming().coins >= existing().coins && incoming().coins <= existing().coins + 50000 &&
+            incoming().diamonds >= existing().diamonds && incoming().diamonds <= existing().diamonds + 25000 &&
+            'lastTxId' in incoming() && isValidId(incoming().lastTxId) &&
+            getAfter(/databases/$(database)/documents/wallet_transactions/$(incoming().lastTxId)).data.userId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/wallet_transactions/$(incoming().lastTxId)).data.type == 'welcome_reward' &&
+            getAfter(/databases/$(database)/documents/users/$(userId)/welcome_rewards/progress).data.eligible == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'diamonds', 'lastTxId', 'updatedAt'])
+          ) ||
+          // Owner exchanging earned USD cents into diamonds at bounded rate
+          (
+            isOwner(userId) &&
+            existing().banned == false &&
+            incoming().coins == existing().coins &&
+            incoming().earningsUsdCents < existing().earningsUsdCents &&
+            incoming().diamonds > existing().diamonds &&
+            incoming().diamonds <= existing().diamonds + (((existing().earningsUsdCents - incoming().earningsUsdCents) * 860) / 100) + 1 &&
+            incoming().role == existing().role &&
+            incoming().banned == existing().banned &&
+            incoming().get('welcomeRewardEligible', false) == existing().get('welcomeRewardEligible', false) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['earningsUsdCents', 'diamonds', 'lastTxId', 'updatedAt'])
+          ) ||
+          // Atomic receipt of gift earnings or diamond transfer from another user backed by wallet_transactions
+          (
+            !isOwner(userId) &&
+            incoming().coins == existing().coins &&
+            incoming().role == existing().role &&
+            incoming().banned == existing().banned &&
+            incoming().diamonds >= existing().diamonds &&
+            incoming().earningsUsdCents >= existing().earningsUsdCents &&
+            (incoming().diamonds > existing().diamonds || incoming().earningsUsdCents > existing().earningsUsdCents) &&
+            'lastTxId' in incoming() && isValidId(incoming().lastTxId) &&
+            getAfter(/databases/$(database)/documents/wallet_transactions/$(incoming().lastTxId)).data.userId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/wallet_transactions/$(incoming().lastTxId)).data.counterpartyUid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['diamonds', 'earningsUsdCents', 'lastTxId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // User Backpack / Owned Vehicles / Frames / Badges
+      match /inventory/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin()) &&
+          incoming().itemId == itemId &&
+          incoming().userId == userId &&
+          isValidString(incoming().category, 1, 32) &&
+          isValidString(incoming().name, 1, 64) &&
+          (!('iconKey' in incoming()) || isValidString(incoming().iconKey, 0, 64)) &&
+          incoming().quantity is int && incoming().quantity >= 0 && incoming().quantity <= 99999 &&
+          incoming().equipped is bool &&
+          (!('expiresAtMillis' in incoming()) || (incoming().expiresAtMillis is int && incoming().expiresAtMillis >= 0)) &&
+          isValidTimestamp(incoming().acquiredAt);
+        allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+      }
+
+      // 7-Day New User Welcome Reward Track (Only newly created eligible accounts)
+      match /welcome_rewards/{docId} {
+        allow get: if isValidId(userId) && docId == 'progress' && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && docId == 'progress' && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          get(/databases/$(database)/documents/users/$(userId)).data.welcomeRewardEligible == true &&
+          incoming().eligible == true &&
+          incoming().completed == false &&
+          incoming().claimedDays is list && incoming().claimedDays.size() == 0 &&
+          incoming().registeredAtMillis is int && incoming().registeredAtMillis > 0 &&
+          isValidString(incoming().deviceInstallId, 1, 128);
+        allow update: if isValidId(userId) && docId == 'progress' && (isAdmin() || (
+          isOwner(userId) &&
+          existing().eligible == true &&
+          existing().completed == false &&
+          incoming().userId == existing().userId &&
+          incoming().eligible == existing().eligible &&
+          incoming().registeredAtMillis == existing().registeredAtMillis &&
+          incoming().deviceInstallId == existing().deviceInstallId &&
+          incoming().claimedDays is list &&
+          incoming().claimedDays.size() >= existing().claimedDays.size() &&
+          incoming().claimedDays.size() <= 7 &&
+          incoming().completed is bool
+        ));
+      }
+
+      // Immutable 7-Day Welcome Reward Claim Records (1 per dayNumber 1..7)
+      match /welcome_claims/{claimId} {
+        allow get, list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isOwner(userId) &&
+          claimId.matches('^day_[1-7]$') &&
+          !exists(/databases/$(database)/documents/users/$(userId)/welcome_claims/$(claimId)) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.welcomeRewardEligible == true &&
+          get(/databases/$(database)/documents/users/$(userId)).data.banned == false &&
+          get(/databases/$(database)/documents/users/$(userId)/welcome_rewards/progress).data.eligible == true &&
+          get(/databases/$(database)/documents/users/$(userId)/welcome_rewards/progress).data.completed == false &&
+          incoming().userId == request.auth.uid &&
+          incoming().dayNumber is int && incoming().dayNumber >= 1 && incoming().dayNumber <= 7 &&
+          claimId == 'day_' + string(incoming().dayNumber) &&
+          incoming().claimedAtMillis is int &&
+          request.time >= get(/databases/$(database)/documents/users/$(userId)).data.createdAt + duration.time((incoming().dayNumber - 1) * 24, 0, 0, 0) &&
+          isValidString(incoming().txId, 4, 128);
+        allow update, delete: if false;
+      }
+    }
+
+    // 6. Public Social Profiles (/user_public/{userId}) - Zero PII
+    function isValidPublicProfile(data) {
+      return isValidId(data.userId) &&
+        isValidString(data.partyId, 4, 24) &&
+        isValidString(data.nickname, 1, 40) &&
+        (!('avatarKey' in data) || isValidString(data.avatarKey, 0, 64)) &&
+        (!('avatarUri' in data) || isValidString(data.avatarUri, 0, 500)) &&
+        (!('coverKey' in data) || isValidString(data.coverKey, 0, 64)) &&
+        (!('countryCode' in data) || isValidString(data.countryCode, 0, 10)) &&
+        (!('countryName' in data) || isValidString(data.countryName, 0, 64)) &&
+        isValidString(data.countryFlag, 1, 16) &&
+        (!('gender' in data) || data.gender in ['male', 'female', 'other']) &&
+        (!('age' in data) || (data.age is int && data.age >= 18 && data.age <= 99)) &&
+        (!('bio' in data) || isValidString(data.bio, 0, 240)) &&
+        (!('voiceBioDurationSec' in data) || (data.voiceBioDurationSec is int && data.voiceBioDurationSec >= 0 && data.voiceBioDurationSec <= 60)) &&
+        data.wealthLevel is int && data.wealthLevel >= 1 && data.wealthLevel <= 999 &&
+        data.charmLevel is int && data.charmLevel >= 1 && data.charmLevel <= 999 &&
+        data.vipLevel is int && data.vipLevel >= 0 && data.vipLevel <= 10 &&
+        (!('officialBadge' in data) || isValidString(data.officialBadge, 0, 64)) &&
+        (!('agencyId' in data) || isValidString(data.agencyId, 0, 128)) &&
+        (!('agencyName' in data) || isValidString(data.agencyName, 0, 64)) &&
+        (!('familyId' in data) || isValidString(data.familyId, 0, 128)) &&
+        (!('familyName' in data) || isValidString(data.familyName, 0, 64)) &&
+        (!('equippedVehicleId' in data) || isValidString(data.equippedVehicleId, 0, 64)) &&
+        (!('equippedFrameId' in data) || isValidString(data.equippedFrameId, 0, 64)) &&
+        (!('badges' in data) || (data.badges is list && data.badges.size() <= 12 && (data.badges.size() == 0 || data.badges[0] is string))) &&
+        (!('assignedRoles' in data) || (data.assignedRoles is list && data.assignedRoles.size() <= 9 && data.assignedRoles.hasOnly(['Seller', 'Agency', 'Host', 'Manager', 'Super Admin', 'BD', 'Admin', 'Assistant', 'CS']))) &&
+        (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+        (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
+        (!('friendsCount' in data) || (data.friendsCount is int && data.friendsCount >= 0)) &&
+        (!('visitorsCount' in data) || (data.visitorsCount is int && data.visitorsCount >= 0)) &&
+        (!('gameScore' in data) || (data.gameScore is int && data.gameScore >= 0)) &&
+        (!('giftReceivedScore' in data) || (data.giftReceivedScore is int && data.giftReceivedScore >= 0)) &&
+        (!('giftSentScore' in data) || (data.giftSentScore is int && data.giftSentScore >= 0)) &&
+        (!('onlineStatus' in data) || data.onlineStatus in ['online', 'in_room', 'offline']) &&
+        data.discoverable is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /user_public/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && existing().discoverable == true;
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().wealthLevel == 1 &&
+        incoming().charmLevel == 1 &&
+        incoming().vipLevel == 0 &&
+        (!('assignedRoles' in incoming()) || incoming().assignedRoles.size() == 0) &&
+        isValidPublicProfile(incoming());
+
+      allow update: if isValidId(userId) && isSignedIn() &&
+        isValidPublicProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && (incoming().get('assignedRoles', []) == existing().get('assignedRoles', []) || request.auth.uid != userId)) ||
+          // Owner editing profile, bio, avatar, equipped cosmetics, status, or leveling (never assignedRoles)
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'avatarKey', 'avatarUri', 'coverKey', 'countryCode', 'countryName', 'countryFlag',
+              'gender', 'age', 'bio', 'voiceBioDurationSec', 'agencyId', 'agencyName',
+              'familyId', 'familyName', 'equippedVehicleId', 'equippedFrameId',
+              'vipLevel', 'wealthLevel', 'followingCount', 'friendsCount', 'gameScore', 'giftSentScore', 'onlineStatus', 'updatedAt'
+            ])
+          ) ||
+          // Another signed-in user updating social counters (follow/visitor/charm/giftReceivedScore)
+          (
+            !isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'friendsCount', 'visitorsCount', 'charmLevel', 'giftReceivedScore', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /follows/{followerUid} {
+        allow get: if isValidId(userId) && isValidId(followerUid) && isSignedIn();
+        allow list: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || existing().active == true);
+        allow create, update: if isValidId(userId) && isValidId(followerUid) && isOwner(followerUid) &&
+          incoming().followerUid == request.auth.uid &&
+          incoming().targetUid == userId &&
+          isValidString(incoming().followerName, 1, 40) &&
+          incoming().active is bool &&
+          isValidTimestamp(incoming().createdAt);
+        allow delete: if isValidId(userId) && isValidId(followerUid) && (isOwner(followerUid) || isOwner(userId));
+      }
+
+      match /visitors/{visitorUid} {
+        allow get: if isValidId(userId) && isValidId(visitorUid) && (isOwner(userId) || isOwner(visitorUid));
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(visitorUid) && isOwner(visitorUid) &&
+          incoming().visitorUid == request.auth.uid &&
+          isValidString(incoming().visitorName, 1, 40) &&
+          (!('visitorAvatarKey' in incoming()) || isValidString(incoming().visitorAvatarKey, 0, 64)) &&
+          incoming().visitorVipLevel is int && incoming().visitorVipLevel >= 0 && incoming().visitorVipLevel <= 10 &&
+          isValidTimestamp(incoming().visitedAt);
+        allow delete: if isValidId(userId) && isValidId(visitorUid) && isOwner(userId);
+      }
+    }
+
+    // 7. Live Voice Party Rooms (/rooms/{roomId})
+    function isValidRoom(data) {
+      return isValidId(data.ownerId) &&
+        isValidString(data.ownerName, 1, 40) &&
+        (!('ownerAvatarKey' in data) || isValidString(data.ownerAvatarKey, 0, 64)) &&
+        (!('roomAvatarUri' in data) || isValidString(data.roomAvatarUri, 0, 500)) &&
+        (!('roomCoverUri' in data) || isValidString(data.roomCoverUri, 0, 500)) &&
+        isValidString(data.title, 1, 80) &&
+        (!('announcement' in data) || isValidString(data.announcement, 0, 240)) &&
+        isValidString(data.category, 1, 32) &&
+        (!('countryCode' in data) || isValidString(data.countryCode, 0, 10)) &&
+        (!('countryName' in data) || isValidString(data.countryName, 0, 64)) &&
+        (!('countryFlag' in data) || isValidString(data.countryFlag, 0, 16)) &&
+        data.roomLevel is int && data.roomLevel >= 1 && data.roomLevel <= 100 &&
+        data.heatScore is int && data.heatScore >= 0 &&
+        isValidString(data.backgroundTheme, 1, 40) &&
+        (!('seatCount' in data) || data.seatCount in [8, 10, 16, 32, 40]) &&
+        data.passwordProtected is bool &&
+        (!('roomPassword' in data) || isValidString(data.roomPassword, 0, 20)) &&
+        data.onlineCount is int && data.onlineCount >= 0 && data.onlineCount <= 10000 &&
+        data.active is bool &&
+        data.discoverable is bool &&
+        (!('coHostIds' in data) || (data.coHostIds is list && data.coHostIds.size() <= 15 && (data.coHostIds.size() == 0 || data.coHostIds[0] is string))) &&
+        (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 15 && (data.adminIds.size() == 0 || data.adminIds[0] is string))) &&
+        (!('adminCanEditInfo' in data) || data.adminCanEditInfo is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn();
+      allow list: if isSignedIn() && existing().discoverable == true;
+
+      allow create: if isValidId(roomId) && isSignedIn() &&
+        incoming().ownerId == request.auth.uid &&
+        isValidRoom(incoming());
+
+      allow update: if isValidId(roomId) && isSignedIn() &&
+        isValidRoom(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          isOwner(existing().ownerId) ||
+          (
+            (request.auth.uid in existing().adminIds && existing().adminCanEditInfo == true) &&
+            incoming().adminIds == existing().adminIds &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['announcement', 'backgroundTheme', 'onlineCount', 'heatScore', 'updatedAt'])
+          ) ||
+          (
+            request.auth.uid in existing().coHostIds &&
+            incoming().adminIds == existing().adminIds &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['announcement', 'backgroundTheme', 'passwordProtected', 'roomPassword', 'onlineCount', 'heatScore', 'updatedAt'])
+          ) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['onlineCount', 'heatScore', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(roomId) && (isOwner(existing().ownerId) || isAdmin());
+
+      // Microphone Seats (8, 16, 32, or 40 seats)
+      match /seats/{seatId} {
+        allow get: if isValidId(roomId) && isValidId(seatId) && isSignedIn();
+        allow list: if isValidId(roomId) && isSignedIn() && existing().active == true;
+        allow create: if isValidId(roomId) && isValidId(seatId) && isSignedIn() &&
+          incoming().roomId == roomId &&
+          incoming().seatNumber is int && incoming().seatNumber >= 1 && incoming().seatNumber <= 40 &&
+          incoming().occupantUid is string && incoming().occupantUid.size() <= 128 &&
+          incoming().hostUid is string && incoming().hostUid.size() <= 128 &&
+          incoming().muted is bool && incoming().locked is bool && incoming().speaking is bool &&
+          incoming().active == true &&
+          isValidTimestamp(incoming().updatedAt) &&
+          (get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid || isAdmin());
+
+        allow update: if isValidId(roomId) && isValidId(seatId) && isSignedIn() &&
+          incoming().roomId == roomId &&
+          incoming().seatNumber == existing().seatNumber &&
+          incoming().hostUid == existing().hostUid &&
+          incoming().occupantUid is string && incoming().occupantUid.size() <= 128 &&
+          (!('occupantName' in incoming()) || isValidString(incoming().occupantName, 0, 40)) &&
+          (!('occupantAvatarKey' in incoming()) || isValidString(incoming().occupantAvatarKey, 0, 64)) &&
+          (!('occupantVipLevel' in incoming()) || (incoming().occupantVipLevel is int && incoming().occupantVipLevel >= 0 && incoming().occupantVipLevel <= 10)) &&
+          (!('occupantBadge' in incoming()) || isValidString(incoming().occupantBadge, 0, 64)) &&
+          (!('occupantFrameId' in incoming()) || isValidString(incoming().occupantFrameId, 0, 64)) &&
+          incoming().muted is bool && incoming().locked is bool && incoming().speaking is bool &&
+          incoming().active is bool &&
+          isValidTimestamp(incoming().updatedAt) && (
+            isAdmin() ||
+            existing().hostUid == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.adminIds ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.coHostIds ||
+            // Taking an unlocked empty seat
+            (existing().locked == false && existing().occupantUid == '' && incoming().occupantUid == request.auth.uid && incoming().locked == false) ||
+            // Updating own mic mute/speaking or leaving own seat
+            (existing().occupantUid == request.auth.uid && (incoming().occupantUid == request.auth.uid || incoming().occupantUid == '') && incoming().locked == existing().locked)
+          );
+
+        allow delete: if isValidId(roomId) && isValidId(seatId) && (existing().hostUid == request.auth.uid || isAdmin());
+      }
+
+      // Live Room Chat & Gift Alerts
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId) && isValidId(messageId) && isSignedIn();
+        allow list: if isValidId(roomId) && isSignedIn() && existing().active == true;
+        allow create: if isValidId(roomId) && isValidId(messageId) && isSignedIn() &&
+          incoming().roomId == roomId &&
+          incoming().senderUid == request.auth.uid &&
+          isValidString(incoming().senderName, 1, 40) &&
+          (!('senderVipLevel' in incoming()) || (incoming().senderVipLevel is int && incoming().senderVipLevel >= 0)) &&
+          isValidString(incoming().text, 1, 300) &&
+          incoming().type in ['chat', 'join', 'gift', 'system'] &&
+          (!('giftId' in incoming()) || isValidString(incoming().giftId, 0, 64)) &&
+          (!('giftName' in incoming()) || isValidString(incoming().giftName, 0, 64)) &&
+          (!('giftCount' in incoming()) || (incoming().giftCount is int && incoming().giftCount >= 0)) &&
+          incoming().active == true &&
+          isValidTimestamp(incoming().createdAt);
+        allow delete: if isValidId(roomId) && isValidId(messageId) && (get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid || isAdmin());
+      }
+
+      // Room Online Audience & Block List
+      match /participants/{uid} {
+        allow get: if isValidId(roomId) && isValidId(uid) && isSignedIn();
+        allow list: if isValidId(roomId) && isSignedIn() && existing().active == true;
+        allow create, update: if isValidId(roomId) && isValidId(uid) && isSignedIn() &&
+          incoming().roomId == roomId &&
+          incoming().uid == uid &&
+          isValidString(incoming().displayName, 1, 40) &&
+          isValidString(incoming().partyId, 1, 24) &&
+          incoming().blocked is bool &&
+          incoming().active is bool &&
+          isValidTimestamp(incoming().joinedAt) && (
+            isOwner(uid) ||
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.coHostIds ||
+            isAdmin()
+          );
+        allow delete: if isValidId(roomId) && isValidId(uid) && (isOwner(uid) || get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 8. Private Chats & Friend Requests
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isSignedIn() && (request.auth.uid in existing().participantUids || isAdmin());
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+      allow create, update: if isValidId(chatId) && isSignedIn() &&
+        incoming().participantUids is list && incoming().participantUids.size() == 2 &&
+        request.auth.uid in incoming().participantUids &&
+        (!('participantNames' in incoming()) || (incoming().participantNames is list && incoming().participantNames.size() <= 2)) &&
+        isValidString(incoming().lastMessage, 0, 500) &&
+        incoming().lastSenderUid == request.auth.uid &&
+        isValidTimestamp(incoming().updatedAt);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && isSignedIn() && request.auth.uid in existing().participantUids;
+        allow list: if isValidId(chatId) && isSignedIn() && request.auth.uid in existing().participantUids;
+        allow create: if isValidId(chatId) && isValidId(messageId) && isSignedIn() &&
+          incoming().chatId == chatId &&
+          incoming().senderUid == request.auth.uid &&
+          isValidString(incoming().senderName, 1, 40) &&
+          isValidString(incoming().text, 1, 500) &&
+          incoming().participantUids is list && incoming().participantUids.size() == 2 &&
+          request.auth.uid in incoming().participantUids &&
+          isValidTimestamp(incoming().createdAt);
+      }
+    }
+
+    match /friend_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+      allow create: if isValidId(requestId) && isSignedIn() &&
+        incoming().fromUid == request.auth.uid &&
+        isValidId(incoming().toUid) &&
+        incoming().fromUid != incoming().toUid &&
+        isValidString(incoming().fromName, 1, 40) &&
+        incoming().status == 'pending' &&
+        incoming().participantUids is list && incoming().participantUids.size() == 2 &&
+        request.auth.uid in incoming().participantUids &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(requestId) && isSignedIn() &&
+        request.auth.uid == existing().toUid &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['accepted', 'declined'] &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    // 9. Families
+    match /families/{familyId} {
+      allow get: if isValidId(familyId) && isSignedIn();
+      allow list: if isSignedIn() && existing().discoverable == true;
+      allow create: if isValidId(familyId) && isSignedIn() &&
+        incoming().leaderUid == request.auth.uid &&
+        isValidString(incoming().name, 2, 40) &&
+        isValidString(incoming().tagline, 0, 120) &&
+        isValidString(incoming().leaderName, 1, 40) &&
+        incoming().level is int && incoming().level >= 1 &&
+        incoming().totalGlory is int && incoming().totalGlory >= 0 &&
+        incoming().memberCount is int && incoming().memberCount >= 1 &&
+        incoming().discoverable is bool &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(familyId) && isSignedIn() &&
+        incoming().leaderUid == existing().leaderUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          isOwner(existing().leaderUid) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'totalGlory', 'updatedAt'])
+        );
+      allow delete: if isValidId(familyId) && (isOwner(existing().leaderUid) || isAdmin());
+
+      match /members/{memberUid} {
+        allow get: if isValidId(familyId) && isValidId(memberUid) && isSignedIn();
+        allow list: if isValidId(familyId) && isSignedIn() && existing().active == true;
+        allow create, update: if isValidId(familyId) && isValidId(memberUid) && isSignedIn() && (
+          isOwner(memberUid) ||
+          get(/databases/$(database)/documents/families/$(familyId)).data.leaderUid == request.auth.uid ||
+          isAdmin()
+        ) &&
+          incoming().familyId == familyId &&
+          incoming().userId == memberUid &&
+          isValidString(incoming().displayName, 1, 40) &&
+          incoming().role in ['leader', 'elder', 'member'] &&
+          incoming().contributionPoints is int && incoming().contributionPoints >= 0 &&
+          incoming().active is bool &&
+          isValidTimestamp(incoming().joinedAt);
+        allow delete: if isValidId(familyId) && isValidId(memberUid) && (
+          isOwner(memberUid) ||
+          get(/databases/$(database)/documents/families/$(familyId)).data.leaderUid == request.auth.uid ||
+          isAdmin()
+        );
+      }
+    }
+
+    // 10. Agencies
+    match /agencies/{agencyId} {
+      allow get: if isValidId(agencyId) && isSignedIn();
+      allow list: if isSignedIn() && existing().discoverable == true;
+      allow create: if isValidId(agencyId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        isValidString(incoming().name, 2, 40) &&
+        isValidString(incoming().ownerName, 1, 40) &&
+        isValidString(incoming().agencyCode, 4, 24) &&
+        (!('countryFlag' in incoming()) || isValidString(incoming().countryFlag, 0, 16)) &&
+        (!('avatarKey' in incoming()) || isValidString(incoming().avatarKey, 0, 64)) &&
+        incoming().hostCount is int && incoming().hostCount >= 0 &&
+        incoming().subAgencyCount is int && incoming().subAgencyCount >= 0 &&
+        incoming().totalBonusCoins is int && incoming().totalBonusCoins >= 0 &&
+        incoming().hostCommissionRate is int && incoming().hostCommissionRate >= 0 && incoming().hostCommissionRate <= 50 &&
+        incoming().inviteCommissionRate is int && incoming().inviteCommissionRate >= 0 && incoming().inviteCommissionRate <= 50 &&
+        incoming().monthlyGlory is int && incoming().monthlyGlory >= 0 &&
+        incoming().verified is bool &&
+        incoming().discoverable is bool &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(agencyId) && isSignedIn() &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          isOwner(existing().ownerUid) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['hostCount', 'subAgencyCount', 'monthlyGlory', 'updatedAt'])
+        );
+      allow delete: if isValidId(agencyId) && (isOwner(existing().ownerUid) || isAdmin());
+
+      match /hosts/{hostUid} {
+        allow get: if isValidId(agencyId) && isValidId(hostUid) && isSignedIn();
+        allow list: if isValidId(agencyId) && isSignedIn() && existing().active == true;
+        allow create, update: if isValidId(agencyId) && isValidId(hostUid) && isSignedIn() && (
+          isOwner(hostUid) ||
+          get(/databases/$(database)/documents/agencies/$(agencyId)).data.ownerUid == request.auth.uid ||
+          isAdmin()
+        ) &&
+          incoming().agencyId == agencyId &&
+          incoming().userId == hostUid &&
+          isValidString(incoming().displayName, 1, 40) &&
+          incoming().hostLevel is int && incoming().hostLevel >= 1 &&
+          incoming().earnedCoins is int && incoming().earnedCoins >= 0 &&
+          incoming().status in ['active', 'pending'] &&
+          incoming().active is bool &&
+          isValidTimestamp(incoming().joinedAt);
+        allow delete: if isValidId(agencyId) && isValidId(hostUid) && (
+          isOwner(hostUid) ||
+          get(/databases/$(database)/documents/agencies/$(agencyId)).data.ownerUid == request.auth.uid ||
+          isAdmin()
+        );
+      }
+    }
+
+    // 11. Store Catalog (Gifts, Vehicles, VIP, Badges) - Admin-Managed
+    match /store_catalog/{itemId} {
+      allow get: if isValidId(itemId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+      allow create, update: if isValidId(itemId) && isAdmin() &&
+        isValidString(incoming().name, 1, 64) &&
+        incoming().category in ['gift', 'vehicle', 'vip', 'badge', 'frame'] &&
+        isValidString(incoming().subCategory, 1, 32) &&
+        incoming().priceCoins is int && incoming().priceCoins >= 0 &&
+        incoming().priceDiamonds is int && incoming().priceDiamonds >= 0 &&
+        isValidString(incoming().iconKey, 1, 64) &&
+        incoming().active is bool &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // 12. Wallet Transactions & Approval Requests
+    match /wallet_transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (request.auth.uid in existing().participantUids || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantUids || isAdmin());
+      allow create: if isValidId(txId) && isSignedIn() && (
+        isAdmin() ||
+        (
+          incoming().userId == request.auth.uid &&
+          incoming().participantUids is list && incoming().participantUids.size() >= 1 && incoming().participantUids.size() <= 2 &&
+          request.auth.uid in incoming().participantUids &&
+          incoming().type in ['gift_sent', 'gift_received', 'diamond_exchange', 'transfer_out', 'transfer_in', 'store_purchase', 'welcome_reward'] &&
+          incoming().currency in ['coins', 'diamonds', 'usd_cents'] &&
+          incoming().amount is int && incoming().amount > 0 &&
+          isValidTimestamp(incoming().createdAt)
+        )
+      );
+      allow update, delete: if false;
+    }
+
+    match /wallet_requests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reqId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        isValidString(incoming().userName, 1, 40) &&
+        incoming().requestType in ['topup_coins', 'topup_diamonds', 'payout_usd'] &&
+        incoming().amount is int && incoming().amount > 0 && incoming().amount <= 1000000 &&
+        incoming().status == 'pending' &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(reqId) && isAdmin() &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['approved', 'rejected'] &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    // 13. Moderation Reports
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        incoming().reporterUid == request.auth.uid &&
+        isValidString(incoming().reason, 2, 120) &&
+        (!('details' in incoming()) || isValidString(incoming().details, 0, 500)) &&
+        incoming().status == 'open' &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+      allow update: if isValidId(reportId) && isAdmin() &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status in ['open', 'reviewing', 'resolved', 'dismissed'] &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // 14. Configurable Diamond Packages (/diamond_packages/{packageId})
+    match /diamond_packages/{packageId} {
+      allow get: if isValidId(packageId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+      allow create, update: if isValidId(packageId) && isAdmin() &&
+        isValidString(incoming().shortLabel, 1, 16) &&
+        incoming().diamondsAmount is int && incoming().diamondsAmount > 0 &&
+        incoming().bdtPrice is int && incoming().bdtPrice > 0 &&
+        incoming().bonusDiamonds is int && incoming().bonusDiamonds >= 0 &&
+        incoming().sortOrder is int && incoming().sortOrder >= 0 &&
+        incoming().active is bool;
+      allow delete: if isValidId(packageId) && isAdmin();
+    }
+
+    // 15. Offline Diamond Sellers (/offline_sellers/{sellerId})
+    match /offline_sellers/{sellerId} {
+      allow get: if isValidId(sellerId) && isSignedIn() && ((existing().active == true && existing().approvalStatus == 'approved') || isAdmin());
+      allow list: if isSignedIn() && ((existing().active == true && existing().approvalStatus == 'approved') || isAdmin());
+      allow create, update: if isValidId(sellerId) && isAdmin() &&
+        isValidString(incoming().sellerCode, 3, 24) &&
+        isValidString(incoming().fullName, 2, 64) &&
+        isValidString(incoming().countryName, 2, 64) &&
+        isValidString(incoming().countryFlag, 1, 16) &&
+        incoming().approvalStatus in ['pending', 'approved', 'rejected'] &&
+        incoming().verified is bool &&
+        incoming().active is bool &&
+        incoming().online is bool;
+      allow delete: if isValidId(sellerId) && isAdmin();
+    }
+
+    // 16. Diamond Recharge & Offline Purchase Transactions (/diamond_transactions/{txId})
+    match /diamond_transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(txId) && isSignedIn() && (
+        isAdmin() ||
+        (
+          incoming().userId == request.auth.uid &&
+          incoming().txType in ['Online Recharge', 'Offline Seller Purchase'] &&
+          incoming().status == 'Pending' &&
+          incoming().credited == false &&
+          incoming().verifiedBy == '' &&
+          incoming().diamondAmount is int && incoming().diamondAmount > 0 &&
+          incoming().bonusDiamonds is int && incoming().bonusDiamonds >= 0 &&
+          incoming().totalDiamonds == incoming().diamondAmount + incoming().bonusDiamonds
+        )
+      );
+      allow update: if isValidId(txId) && isSignedIn() &&
+        incoming().userId == existing().userId && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            existing().credited == false &&
+            incoming().credited == false &&
+            incoming().verifiedBy == '' &&
+            incoming().diamondAmount == existing().diamondAmount &&
+            incoming().bonusDiamonds == existing().bonusDiamonds &&
+            incoming().totalDiamonds == existing().totalDiamonds &&
+            incoming().status in ['Pending', 'Cancelled'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['referenceNote', 'status', 'updatedAtMillis'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 17. Immutable Diamond Balance Audit Logs (/diamond_audit_logs/{logId})
+    match /diamond_audit_logs/{logId} {
+      allow get, list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId) && isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

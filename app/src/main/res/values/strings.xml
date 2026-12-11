@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Party Stay</string>
+    <string name="tagline_brand">Voice Parties • Luxury Gifting • Social Glory</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="nav_home">Party</string>
+    <string name="nav_social">Social</string>
+    <string name="nav_chat">Messages</string>
+    <string name="nav_glory">Hub</string>
+    <string name="nav_me">Me</string>
+    <string name="room_join">Join</string>
+    <string name="room_leave">Leave</string>
+    <string name="wallet_exchange">Exchange</string>
+    <string name="wallet_confirm">Confirm</string>
+    <string name="wallet_cancel">Cancel</string>
+    <string name="admin_panel_title">Admin Command Center</string>
+</resources>

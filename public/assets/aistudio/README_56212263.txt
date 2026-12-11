@@ -1,0 +1,6 @@
+PARTY STAY UI starter
+=====================
+1. Open index.html in a browser to preview.
+2. This is a self-contained HTML/CSS/JavaScript recreation of the uploaded screenshot.
+3. Profile illustrations are emoji placeholders; replace them with your licensed avatar images in the .avatar elements.
+4. Country filters and bottom navigation have demo interactions. Real rooms, chat, accounts, ranking data and backend services are not connected.

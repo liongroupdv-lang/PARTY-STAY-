@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#06105f">
+<title>PARTY STAY</title>
+<style>
+:root{
+  --blue:#00cfff; --deep:#03094b; --pink:#ff32e8; --gold:#ffd52d;
+  --white:#fff; --glow:0 0 8px #00d9ff,0 0 20px #006eff,0 0 34px #183dff;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; min-height:100vh; color:#fff; font-family:Arial,Helvetica,sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 18%,rgba(0,103,255,.85),transparent 38%),
+    radial-gradient(ellipse at 10% 60%,rgba(132,0,255,.45),transparent 34%),
+    radial-gradient(ellipse at 90% 75%,rgba(0,174,255,.35),transparent 32%),
+    linear-gradient(180deg,#02043c 0%,#06117b 48%,#02043d 100%);
+  overflow-x:hidden;
+}
+body:before{
+ content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;
+ background:repeating-linear-gradient(115deg,transparent 0 48px,rgba(0,170,255,.16) 50px,transparent 53px 100px);
+}
+.app{width:min(100%,500px);margin:auto;position:relative;padding:10px 10px 104px}
+.top{display:flex;align-items:center;gap:8px;min-height:190px;position:relative}
+.mascot{width:31%;font-size:82px;filter:drop-shadow(0 0 12px #00d9ff);text-align:center;line-height:1}
+.brand{flex:1;text-align:center;position:relative}
+.crown{font-size:42px;line-height:1;filter:drop-shadow(0 0 8px gold)}
+.brand h1{margin:0;font-size:clamp(34px,9vw,55px);font-weight:1000;line-height:.92;letter-spacing:-2px;
+ color:#ffdf22;text-shadow:3px 4px 0 #9d2100,-2px -2px 0 #fff,0 0 16px #ff4a00}
+.brand h1 span{display:block;color:#fff;text-shadow:3px 4px 0 #06134e,-2px -2px 0 #00d9ff,0 0 15px #00aaff}
+.tools{display:flex;flex-direction:column;gap:14px;font-size:34px;text-shadow:0 0 10px #00dfff}
+.countrybar{display:flex;align-items:center;justify-content:space-around;gap:5px;padding:10px 7px;
+ border:3px solid #00eaff;border-radius:35px;background:linear-gradient(180deg,#102aa9,#030d5b);
+ box-shadow:var(--glow),inset 0 0 15px #00bfff;margin:4px 0 17px}
+.countrybar button{border:0;background:transparent;color:#fff;font-size:27px;padding:3px 5px;cursor:pointer}
+.countrybar .all{font-size:24px;font-weight:900;color:#ffef00}
+.countrybar .flag{font-size:28px;border-left:2px solid rgba(0,225,255,.7);padding-left:10px}
+.welcome{position:relative;text-align:center;padding:15px 8px 17px;margin:0 0 17px;
+ border:3px solid #00dfff;border-radius:24px;background:linear-gradient(135deg,#170080,#0617a0 45%,#3c008a);
+ box-shadow:var(--glow),inset 0 0 25px #c000ff;overflow:hidden}
+.welcome:before,.welcome:after{content:"🪽";position:absolute;top:8px;font-size:54px;filter:drop-shadow(0 0 8px gold)}
+.welcome:before{left:0}.welcome:after{right:0;transform:scaleX(-1)}
+.welcome .hearts{font-size:36px;color:#ff34d9;text-shadow:0 0 12px #ff00d9}
+.welcome h2{font-family:Georgia,serif;font-style:italic;font-size:clamp(38px,10vw,60px);margin:0 0 8px;
+ color:#ffe331;text-shadow:3px 4px 0 #7d1b00,0 0 15px #ffb000}
+.welcome p{display:inline-block;margin:0;padding:8px 23px;border:3px solid #ffdf27;border-radius:12px;
+ background:linear-gradient(90deg,#ffb900,#fff000,#ffb900);color:#092b9c;font-weight:900;font-size:clamp(17px,4.5vw,23px);
+ box-shadow:0 0 12px #ffdc00}
+.gifts{display:flex;justify-content:space-between;font-size:32px;margin-top:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.rank-card{position:relative;min-width:0;padding:10px 8px 9px;border:3px solid #ff43ec;border-radius:28px;
+ background:radial-gradient(circle at 50% 38%,#64dfff 0,#1235a8 47%,#13005d 78%);
+ box-shadow:0 0 8px #ff00ed,0 0 19px #663dff,inset 0 0 16px #ff52ef;text-align:center;overflow:hidden}
+.rank-card:nth-child(1){border-color:#ffc52e;box-shadow:0 0 8px #ffb000,0 0 20px #ff4a00,inset 0 0 16px #ffbd00}
+.rank-card:nth-child(4){border-color:#00dfff;box-shadow:0 0 8px #00eaff,0 0 20px #006eff,inset 0 0 16px #00dfff}
+.rank-num{position:absolute;top:-2px;left:50%;transform:translateX(-50%);z-index:2;width:53px;height:53px;
+ border:4px solid #ffdf35;border-radius:50%;background:radial-gradient(#fff36a,#ff9c00 60%,#9e2600);
+ color:#fff;font-size:27px;font-weight:1000;line-height:45px;text-shadow:2px 2px #7a2100;box-shadow:0 0 13px gold}
+.avatar{height:175px;display:flex;align-items:center;justify-content:center;margin-top:22px;border-radius:50%;
+ background:radial-gradient(circle,#d5faff 0,#76bfff 48%,#1726a0 72%);border:5px solid #75eaff;
+ box-shadow:0 0 12px #00eaff,inset 0 0 15px #fff;font-size:92px;position:relative}
+.avatar:before{content:"💗";position:absolute;top:7px;left:4px;font-size:27px}
+.avatar:after{content:"💗";position:absolute;top:7px;right:4px;font-size:27px}
+.username{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:-3px;padding:7px 5px;
+ border:3px solid #00dfff;border-radius:25px;background:linear-gradient(180deg,#1235cb,#02084d);
+ box-shadow:0 0 12px #00cfff;font-size:clamp(15px,4vw,20px);font-weight:900;white-space:nowrap}
+.flagbox{font-size:26px}
+.rank-card:nth-child(3) .username{border-color:#ff43ec;box-shadow:0 0 12px #ff00d9}
+.bottom{position:fixed;z-index:5;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,500px);
+ display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:7px 9px 12px;
+ background:linear-gradient(180deg,transparent,#03074c 28%)}
+.nav{border:3px solid #00dfff;border-radius:27px;min-height:91px;background:linear-gradient(160deg,#1245dd,#03085b);
+ box-shadow:0 0 9px #00dfff,0 0 19px #005dff,inset 0 0 15px #00aaff;color:#fff;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-weight:900;font-size:17px;cursor:pointer}
+.nav .ico{font-size:39px;line-height:1.15}
+.nav.active{background:linear-gradient(160deg,#5a16d8,#07106c);border-color:#ff5bea}
+.toast{position:fixed;z-index:9;bottom:115px;left:50%;transform:translateX(-50%);padding:10px 18px;
+ border-radius:20px;background:#061b88;border:2px solid #00eaff;box-shadow:var(--glow);display:none;white-space:nowrap}
+@media(max-width:360px){.app{padding-left:7px;padding-right:7px}.avatar{height:145px;font-size:75px}.mascot{font-size:65px}.tools{font-size:28px}.rank-card{padding:8px 5px}.username{font-size:14px}.flagbox{font-size:21px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <div class="mascot" aria-label="Party mascot">🦊</div>
+    <div class="brand"><div class="crown">👑</div><h1>PARTY <span>STAY</span></h1></div>
+    <div class="tools"><span title="Search">⌕</span><span title="Home">🏠</span><span title="Trophy">🏆</span></div>
+  </header>
+
+  <nav class="countrybar" aria-label="Country filters">
+    <button aria-label="All countries">🌐</button>
+    <button class="all" data-country="All">All</button>
+    <button class="flag" data-country="China" title="China">🇨🇳</button>
+    <button class="flag" data-country="Nepal" title="Nepal">🇳🇵</button>
+    <button class="flag" data-country="Bangladesh" title="Bangladesh">🇧🇩</button>
+    <button class="flag" data-country="India" title="India">🇮🇳</button>
+    <button class="flag" data-country="Pakistan" title="Pakistan">🇵🇰</button>
+    <button aria-label="More countries">•••</button>
+  </nav>
+
+  <section class="welcome">
+    <div class="hearts">💗 <span style="color:#fff">Welcome</span> 💗</div>
+    <h2>Welcome</h2>
+    <p>Happy to see you here!</p>
+    <div class="gifts"><span>🎁</span><span>🎁</span></div>
+  </section>
+
+  <section class="grid" aria-label="Top members">
+    <article class="rank-card" data-country="China">
+      <div class="rank-num">1</div><div class="avatar">🦊</div>
+      <div class="username"><span class="flagbox">🇨🇳</span> Party Stay</div>
+    </article>
+    <article class="rank-card" data-country="Bangladesh">
+      <div class="rank-num">2</div><div class="avatar">🧒🏻</div>
+      <div class="username"><span class="flagbox">🇧🇩</span> Tanim</div>
+    </article>
+    <article class="rank-card" data-country="India">
+      <div class="rank-num">3</div><div class="avatar">👩🏻‍🦰</div>
+      <div class="username"><span class="flagbox">🇮🇳</span> Fatema</div>
+    </article>
+    <article class="rank-card" data-country="Pakistan">
+      <div class="rank-num">4</div><div class="avatar">👩🏻</div>
+      <div class="username"><span class="flagbox">🇵🇰</span> Sadiya</div>
+    </article>
+  </section>
+</main>
+
+<nav class="bottom" aria-label="Main navigation">
+  <button class="nav active" data-page="Party"><span class="ico">🎉</span>Party</button>
+  <button class="nav" data-page="Game"><span class="ico">🎮</span>Game</button>
+  <button class="nav" data-page="Message"><span class="ico">💬</span>Message</button>
+  <button class="nav" data-page="Me"><span class="ico">👑</span>Me</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const toast = document.getElementById('toast');
+function showToast(message){
+  toast.textContent = message;
+  toast.style.display = 'block';
+  clearTimeout(window.toastTimer);
+  window.toastTimer = setTimeout(()=>toast.style.display='none',1600);
+}
+document.querySelectorAll('.nav').forEach(button=>{
+  button.addEventListener('click',()=>{
+    document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));
+    button.classList.add('active');
+    showToast(button.dataset.page + ' section selected');
+  });
+});
+document.querySelectorAll('[data-country]').forEach(button=>{
+  button.addEventListener('click',()=>{
+    const country = button.dataset.country;
+    document.querySelectorAll('.rank-card').forEach(card=>{
+      card.style.display = (country==='All' || card.dataset.country===country) ? '' : 'none';
+    });
+    showToast(country + ' members');
+  });
+});
+document.querySelectorAll('.rank-card').forEach(card=>{
+  card.addEventListener('click',()=>{
+    showToast('Profile: ' + card.querySelector('.username').textContent.trim());
+  });
+});
+</script>
+</body>
+</html>

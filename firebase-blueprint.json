@@ -1,0 +1,430 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global platform configuration managed by admins.",
+      "type": "object",
+      "properties": {
+        "diamondRatePerUsd": { "type": "integer" },
+        "agencyHostCommissionPct": { "type": "integer" },
+        "agencyInviteCommissionPct": { "type": "integer" },
+        "announcementTitle": { "type": "string" },
+        "announcementBody": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["diamondRatePerUsd", "agencyHostCommissionPct", "agencyInviteCommissionPct", "announcementTitle", "announcementBody", "maintenanceMode", "updatedAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account containing PII, role, and server-validated wallet balances.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "phoneVerified": { "type": "boolean" },
+        "countryCode": { "type": "string" },
+        "countryName": { "type": "string" },
+        "coins": { "type": "integer" },
+        "diamonds": { "type": "integer" },
+        "earningsUsdCents": { "type": "integer" },
+        "role": { "type": "string", "enum": ["user", "host", "agency_owner", "admin"] },
+        "banned": { "type": "boolean" },
+        "lastTxId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "coins", "diamonds", "earningsUsdCents", "role", "banned", "createdAt", "updatedAt"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public social profile without PII for discovery, voice rooms, and glory tabs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "partyId": { "type": "string" },
+        "nickname": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "coverKey": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "countryFlag": { "type": "string" },
+        "gender": { "type": "string", "enum": ["male", "female", "other"] },
+        "age": { "type": "integer" },
+        "bio": { "type": "string" },
+        "voiceBioDurationSec": { "type": "integer" },
+        "wealthLevel": { "type": "integer" },
+        "charmLevel": { "type": "integer" },
+        "vipLevel": { "type": "integer" },
+        "officialBadge": { "type": "string" },
+        "agencyId": { "type": "string" },
+        "agencyName": { "type": "string" },
+        "familyId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "equippedVehicleId": { "type": "string" },
+        "equippedFrameId": { "type": "string" },
+        "badges": { "type": "array" },
+        "followersCount": { "type": "integer" },
+        "followingCount": { "type": "integer" },
+        "friendsCount": { "type": "integer" },
+        "visitorsCount": { "type": "integer" },
+        "onlineStatus": { "type": "string", "enum": ["online", "in_room", "offline"] },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "partyId", "nickname", "countryFlag", "wealthLevel", "charmLevel", "vipLevel", "discoverable", "createdAt", "updatedAt"]
+    },
+    "FollowRecord": {
+      "title": "FollowRecord",
+      "description": "Follow relationship under user_public.",
+      "type": "object",
+      "properties": {
+        "followerUid": { "type": "string" },
+        "followerName": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerUid", "followerName", "targetUid", "active", "createdAt"]
+    },
+    "VisitorRecord": {
+      "title": "VisitorRecord",
+      "description": "Profile visitor entry.",
+      "type": "object",
+      "properties": {
+        "visitorUid": { "type": "string" },
+        "visitorName": { "type": "string" },
+        "visitorAvatarKey": { "type": "string" },
+        "visitorVipLevel": { "type": "integer" },
+        "visitedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visitorUid", "visitorName", "visitorVipLevel", "visitedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Owned item in user backpack (gift, vehicle, frame, badge, vip).",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "name": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "equipped": { "type": "boolean" },
+        "acquiredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "userId", "category", "name", "quantity", "equipped", "acquiredAt"]
+    },
+    "VoiceRoom": {
+      "title": "VoiceRoom",
+      "description": "Live 10-seat voice party room.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerAvatarKey": { "type": "string" },
+        "title": { "type": "string" },
+        "announcement": { "type": "string" },
+        "category": { "type": "string" },
+        "roomLevel": { "type": "integer" },
+        "heatScore": { "type": "integer" },
+        "backgroundTheme": { "type": "string" },
+        "passwordProtected": { "type": "boolean" },
+        "roomPassword": { "type": "string" },
+        "onlineCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "discoverable": { "type": "boolean" },
+        "coHostIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "title", "category", "roomLevel", "heatScore", "backgroundTheme", "passwordProtected", "onlineCount", "active", "discoverable", "createdAt", "updatedAt"]
+    },
+    "RoomSeat": {
+      "title": "RoomSeat",
+      "description": "Microphone seat 1..10 inside a live voice room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "seatNumber": { "type": "integer" },
+        "occupantUid": { "type": "string" },
+        "occupantName": { "type": "string" },
+        "occupantAvatarKey": { "type": "string" },
+        "occupantVipLevel": { "type": "integer" },
+        "occupantBadge": { "type": "string" },
+        "occupantFrameId": { "type": "string" },
+        "muted": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "hostUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "seatNumber", "occupantUid", "muted", "locked", "speaking", "hostUid", "active", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Live chat message, join notification, or animated gift broadcast in a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderVipLevel": { "type": "integer" },
+        "text": { "type": "string" },
+        "type": { "type": "string", "enum": ["chat", "join", "gift", "system"] },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderUid", "senderName", "text", "type", "active", "createdAt"]
+    },
+    "RoomParticipant": {
+      "title": "RoomParticipant",
+      "description": "Online audience participant inside a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "partyId": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "countryFlag": { "type": "string" },
+        "vipLevel": { "type": "integer" },
+        "verifiedHost": { "type": "boolean" },
+        "blocked": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "uid", "displayName", "partyId", "blocked", "active", "joinedAt"]
+    },
+    "PrivateChatThread": {
+      "title": "PrivateChatThread",
+      "description": "1-to-1 private conversation metadata.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array" },
+        "participantNames": { "type": "array" },
+        "lastMessage": { "type": "string" },
+        "lastSenderUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantUids", "lastMessage", "lastSenderUid", "updatedAt"]
+    },
+    "PrivateChatMessage": {
+      "title": "PrivateChatMessage",
+      "description": "Message in a 1-to-1 private chat.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderUid", "senderName", "text", "participantUids", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromAvatarKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "participantUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "fromName", "status", "participantUids", "createdAt", "updatedAt"]
+    },
+    "Family": {
+      "title": "Family",
+      "description": "Social family clan with ranking and banner.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "tagline": { "type": "string" },
+        "leaderUid": { "type": "string" },
+        "leaderName": { "type": "string" },
+        "bannerTheme": { "type": "string" },
+        "level": { "type": "integer" },
+        "totalGlory": { "type": "integer" },
+        "memberCount": { "type": "integer" },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "tagline", "leaderUid", "leaderName", "level", "totalGlory", "memberCount", "discoverable", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Member belonging to a Family.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "partyId": { "type": "string" },
+        "role": { "type": "string", "enum": ["leader", "elder", "member"] },
+        "contributionPoints": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "userId", "displayName", "role", "contributionPoints", "active", "joinedAt"]
+    },
+    "Agency": {
+      "title": "Agency",
+      "description": "Talent host agency with commissions and rankings.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "agencyCode": { "type": "string" },
+        "hostCount": { "type": "integer" },
+        "subAgencyCount": { "type": "integer" },
+        "totalBonusCoins": { "type": "integer" },
+        "hostCommissionRate": { "type": "integer" },
+        "inviteCommissionRate": { "type": "integer" },
+        "monthlyGlory": { "type": "integer" },
+        "verified": { "type": "boolean" },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerUid", "ownerName", "agencyCode", "hostCount", "totalBonusCoins", "hostCommissionRate", "inviteCommissionRate", "verified", "discoverable", "createdAt", "updatedAt"]
+    },
+    "AgencyHost": {
+      "title": "AgencyHost",
+      "description": "Host registered under an agency.",
+      "type": "object",
+      "properties": {
+        "agencyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "partyId": { "type": "string" },
+        "hostLevel": { "type": "integer" },
+        "earnedCoins": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "pending"] },
+        "active": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agencyId", "userId", "displayName", "hostLevel", "earnedCoins", "status", "active", "joinedAt"]
+    },
+    "StoreCatalogItem": {
+      "title": "StoreCatalogItem",
+      "description": "Catalog gift, vehicle, VIP level, badge, or frame.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["gift", "vehicle", "vip", "badge", "frame"] },
+        "subCategory": { "type": "string" },
+        "priceCoins": { "type": "integer" },
+        "priceDiamonds": { "type": "integer" },
+        "iconKey": { "type": "string" },
+        "rarity": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "subCategory", "priceCoins", "priceDiamonds", "iconKey", "active", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable wallet ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "counterpartyUid": { "type": "string" },
+        "counterpartyName": { "type": "string" },
+        "type": { "type": "string", "enum": ["gift_sent", "gift_received", "diamond_exchange", "transfer_out", "transfer_in", "topup_approved", "store_purchase"] },
+        "currency": { "type": "string", "enum": ["coins", "diamonds", "usd_cents"] },
+        "amount": { "type": "integer" },
+        "note": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "counterpartyUid", "type", "currency", "amount", "participantUids", "createdAt"]
+    },
+    "WalletRequest": {
+      "title": "WalletRequest",
+      "description": "Top-up or payout approval request processed by admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "partyId": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["topup_coins", "topup_diamonds", "payout_usd"] },
+        "amount": { "type": "integer" },
+        "referenceNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "requestType", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "User or room complaint submitted for admin moderation.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "targetRoomId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reason", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Authorized admin records." },
+    "/app_config/{configId}": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Platform global configuration." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserAccount" }, "description": "Private user account and wallet." },
+    "/users/{userId}/inventory/{itemId}": { "schema": { "$ref": "#/entities/InventoryItem" }, "description": "User owned items." },
+    "/user_public/{userId}": { "schema": { "$ref": "#/entities/UserPublicProfile" }, "description": "Public social profiles." },
+    "/user_public/{userId}/follows/{followerUid}": { "schema": { "$ref": "#/entities/FollowRecord" }, "description": "Follow graph." },
+    "/user_public/{userId}/visitors/{visitorUid}": { "schema": { "$ref": "#/entities/VisitorRecord" }, "description": "Recent profile visitors." },
+    "/rooms/{roomId}": { "schema": { "$ref": "#/entities/VoiceRoom" }, "description": "Live voice party rooms." },
+    "/rooms/{roomId}/seats/{seatId}": { "schema": { "$ref": "#/entities/RoomSeat" }, "description": "10 microphone seats per room." },
+    "/rooms/{roomId}/messages/{messageId}": { "schema": { "$ref": "#/entities/RoomMessage" }, "description": "Live room messages and gift alerts." },
+    "/rooms/{roomId}/participants/{uid}": { "schema": { "$ref": "#/entities/RoomParticipant" }, "description": "Online users in room." },
+    "/chats/{chatId}": { "schema": { "$ref": "#/entities/PrivateChatThread" }, "description": "Private 1:1 chat threads." },
+    "/chats/{chatId}/messages/{messageId}": { "schema": { "$ref": "#/entities/PrivateChatMessage" }, "description": "Private chat messages." },
+    "/friend_requests/{requestId}": { "schema": { "$ref": "#/entities/FriendRequest" }, "description": "Friend requests." },
+    "/families/{familyId}": { "schema": { "$ref": "#/entities/Family" }, "description": "Social families." },
+    "/families/{familyId}/members/{memberUid}": { "schema": { "$ref": "#/entities/FamilyMember" }, "description": "Family members." },
+    "/agencies/{agencyId}": { "schema": { "$ref": "#/entities/Agency" }, "description": "Talent agencies." },
+    "/agencies/{agencyId}/hosts/{hostUid}": { "schema": { "$ref": "#/entities/AgencyHost" }, "description": "Agency host roster." },
+    "/store_catalog/{itemId}": { "schema": { "$ref": "#/entities/StoreCatalogItem" }, "description": "Gifts, vehicles, VIPs, badges." },
+    "/wallet_transactions/{txId}": { "schema": { "$ref": "#/entities/WalletTransaction" }, "description": "Wallet ledger." },
+    "/wallet_requests/{reqId}": { "schema": { "$ref": "#/entities/WalletRequest" }, "description": "Admin approval requests." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/ModerationReport" }, "description": "Moderation reports." }
+  }
+}
