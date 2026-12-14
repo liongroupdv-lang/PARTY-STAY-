@@ -123,14 +123,15 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("create_room_list").performScrollToIndex(4)
         composeRule.onNodeWithTag("create_room_submit_button").performClick()
 
-        // Auto-opened Voice Room shows created title & defaults to 40 Seats
+        // Auto-opened Voice Room shows created title & defaults to 40 Seats (0..39)
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("room_seats_grid").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("room_40_seats_section").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Test Sky Party 👑", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("40 Seats", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("room_seats_grid").performScrollToIndex(39)
-        composeRule.onNodeWithTag("mic_seat_40", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Test Sky Party", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("PARTY STAY • 40 Seats", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_seat_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_seat_39", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("mic_seat_40", useUnmergedTree = true).fetchSemanticsNodes().size)
 
         // Minimize Room -> Floating mini-player + Home Card visible
         composeRule.onNodeWithTag("room_more_button").performClick()
@@ -158,43 +159,49 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `live room supports 32 seats, host seat switching, admin shield badge lifecycle, share, and close`() {
+    fun `live room supports 40 seats, owner seat 0, admin crown badge lifecycle, share, and close`() {
         composeRule.waitUntil(timeoutMillis = 8_000) {
             composeRule.onAllNodesWithText("Bangladesh Rooms (Your Country)").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // 1. Open existing room where Sadiya (Seat 2) is Room Admin and Fatema (Seat 3) is normal user
+        // 1. Open demo_room_royal: Seat 0 = Nehal (Owner), Seat 1 = Sadiya (Admin), Seat 2 = Fatema (Premium), Seat 3 = Pakhi (User)
         composeRule.onNodeWithTag("home_list").performScrollToIndex(4)
         composeRule.onNodeWithTag("room_card_demo_room_royal").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("room_seats_grid").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("room_40_seats_section").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Room Admin shield badge appears ONLY before Sadiya (Seat 2), NOT Fatema (Seat 3) or Guest 5
-        composeRule.onNodeWithTag("seat_admin_badge_2", useUnmergedTree = true).assertIsDisplayed()
-        assertEquals(0, composeRule.onAllNodesWithTag("seat_admin_badge_3", useUnmergedTree = true).fetchSemanticsNodes().size)
-        assertEquals(0, composeRule.onAllNodesWithTag("seat_admin_badge_5", useUnmergedTree = true).fetchSemanticsNodes().size)
-
-        // 2. Host assigns Fatema (Seat 3) as Room Admin -> shield badge appears on Seat 3
-        composeRule.onNodeWithTag("mic_seat_3").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("user_sheet_toggle_admin_button").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("seat_admin_badge_3", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("seat_admin_badge_3", useUnmergedTree = true).assertIsDisplayed()
-
-        // 3. Host removes Sadiya (Seat 2) from Room Admin -> shield badge disappears from Seat 2
-        composeRule.onNodeWithTag("mic_seat_2").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("user_sheet_toggle_admin_button").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("seat_admin_badge_2", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
-        }
+        // Room Admin crown appears on Owner Seat 0 & Sadiya Seat 1, NOT Fatema Seat 2 or Pakhi Seat 3
+        composeRule.onNodeWithTag("seat_admin_badge_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("seat_admin_badge_1", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("seat_admin_badge_2", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("seat_admin_badge_3", useUnmergedTree = true).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("seat_premium_badge_2", useUnmergedTree = true).assertIsDisplayed()
 
-        // 4. Test Bottom Share Button + Copy Link
-        composeRule.onNodeWithTag("room_share_button").performClick()
+        // 2. Host assigns Fatema (Seat 2) as Room Admin -> crown badge appears on Seat 2
+        composeRule.onNodeWithTag("mic_seat_2").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("user_sheet_toggle_admin_button").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("user_sheet_toggle_admin_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("seat_admin_badge_2", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("seat_admin_badge_2", useUnmergedTree = true).assertIsDisplayed()
+
+        // 3. Host removes Sadiya (Seat 1) from Room Admin -> crown badge disappears from Seat 1
+        composeRule.onNodeWithTag("mic_seat_1").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("user_sheet_toggle_admin_button").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("user_sheet_toggle_admin_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("seat_admin_badge_1", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(0, composeRule.onAllNodesWithTag("seat_admin_badge_1", useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        // 4. Test Header Share Button + Copy Link
+        composeRule.onNodeWithTag("room_share_header_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("room_share_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("share_copy_link_button").performClick()
@@ -210,7 +217,7 @@ class ExampleRobolectricTest {
         }
         composeRule.onNodeWithTag("minimized_room_miniplayer").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("room_seats_grid").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("room_40_seats_section").fetchSemanticsNodes().isNotEmpty()
         }
         // Minimize again and leave cleanly via miniplayer X button
         composeRule.onNodeWithTag("room_more_button").performClick()
@@ -222,37 +229,38 @@ class ExampleRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_list").performScrollToIndex(0)
 
-        // 6. Create a 32-Seat Room and verify Host Seat Switching (Seat 1 -> Seat 5 -> Seat 10)
+        // 6. Create a new 40-Seat Room and verify Host Seat Switching (Seat 5 -> Seat 10) while Seat 0 stays Owner
         composeRule.onNodeWithTag("home_create_room_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("create_room_list").performScrollToIndex(2)
         composeRule.onNodeWithTag("create_room_name_input").performScrollTo().performTextClearance()
-        composeRule.onNodeWithTag("create_room_name_input").performTextInput("Mega 32 Room")
-        composeRule.onNodeWithTag("create_room_capacity_32").performScrollTo().performClick()
+        composeRule.onNodeWithTag("create_room_name_input").performTextInput("Mega 40 Room")
         composeRule.onNodeWithTag("create_room_list").performScrollToIndex(4)
         composeRule.onNodeWithTag("create_room_submit_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("room_seats_grid").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("room_40_seats_section").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("room_seat_capacity_pill", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("32 Seats", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("PARTY STAY • 40 Seats", useUnmergedTree = true).assertIsDisplayed()
 
-        // Host initially on Seat 1 -> taps Seat 5 -> switches smoothly without leaving room
-        composeRule.onNodeWithTag("mic_seat_5").performClick()
+        // Tapping empty Seat 5 opens Join Seat Confirmation modal -> Confirm moves Owner from Seat 0 to Seat 5 cleanly
+        composeRule.onNodeWithTag("mic_seat_5").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Guest 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("confirm_join_seat_button").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Guest 1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_join_seat_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Tap to Join", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
 
-        // Host taps Seat 10 -> moves cleanly to Seat 10, Seat 5 becomes Guest 5
-        composeRule.onNodeWithTag("room_seats_grid").performScrollToIndex(9)
-        composeRule.onNodeWithTag("mic_seat_10").performClick()
+        // Tapping empty Seat 10 moves Nehal cleanly to Seat 10
+        composeRule.onNodeWithTag("mic_seat_10").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Guest 5", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("confirm_join_seat_button").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("room_seats_grid").performScrollToIndex(4)
-        composeRule.onNodeWithText("Guest 5", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_join_seat_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Nehal (Demo)", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
 
         // 7. Close Room via Three-Dot Menu returns cleanly to Home
         composeRule.onNodeWithTag("room_more_button").performClick()

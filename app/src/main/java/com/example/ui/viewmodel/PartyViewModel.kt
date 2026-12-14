@@ -11,7 +11,15 @@ import com.example.core.agora.AgoraVoiceState
 import com.example.core.agora.VoiceRoomRole
 import com.example.data.demo.DemoPartyRepository
 import com.example.data.model.Agency
+import com.example.data.model.AgencyCommissionRecord
+import com.example.data.model.AgencyEarningsRecord
 import com.example.data.model.AgencyHost
+import com.example.data.model.AgencyHostRemoval
+import com.example.data.model.AgencyHostRequest
+import com.example.data.model.AgencyHostTransfer
+import com.example.data.model.AgencyInvitation
+import com.example.data.model.AgencyNotice
+import com.example.data.model.AgencyWithdrawalRequest
 import com.example.data.model.AppConfig
 import com.example.data.model.CountryOption
 import com.example.data.model.DiamondAuditLog
@@ -28,6 +36,9 @@ import com.example.data.model.PartyStayCatalogDefaults
 import com.example.data.model.PrivateChatMessage
 import com.example.data.model.PrivateChatThread
 import com.example.data.model.RechargePaymentMethod
+import com.example.data.model.RoomAnnouncement
+import com.example.data.model.RoomBan
+import com.example.data.model.RoomKickLog
 import com.example.data.model.RoomMessage
 import com.example.data.model.RoomParticipant
 import com.example.data.model.RoomSeat
@@ -40,6 +51,7 @@ import com.example.data.model.WalletRequest
 import com.example.data.model.WalletTransaction
 import com.example.data.model.WelcomeRewardClaimRecord
 import com.example.data.model.WelcomeRewardProgress
+import com.example.data.repository.AgencyFirestoreRepository
 import com.example.data.repository.PartyRoomRepository
 import com.example.data.repository.WalletAndHubRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -69,7 +81,8 @@ class PartyViewModel(
     private val roomRepository: PartyRoomRepository?,
     private val hubRepository: WalletAndHubRepository?,
     val audioEngine: AudioVoiceEngine,
-    val agoraVoiceController: AgoraRtcVoiceController? = null
+    val agoraVoiceController: AgoraRtcVoiceController? = null,
+    private val agencyRepository: AgencyFirestoreRepository? = null
 ) : ViewModel() {
 
     val agoraVoiceState: StateFlow<AgoraVoiceState> =
@@ -88,6 +101,9 @@ class PartyViewModel(
     private val _activeFamilyId = MutableStateFlow<String?>(null)
     private val _activeAgencyId = MutableStateFlow<String?>(null)
     private val _inspectedUserId = MutableStateFlow<String?>(null)
+
+    private val _inspectedProfileLookupState = MutableStateFlow<UiState<UserPublicProfile?>?>(null)
+    val inspectedProfileLookupState: StateFlow<UiState<UserPublicProfile?>?> = _inspectedProfileLookupState.asStateFlow()
 
     private val _latestGiftBurst = MutableStateFlow<RoomMessage?>(null)
     val latestGiftBurst: StateFlow<RoomMessage?> = _latestGiftBurst.asStateFlow()
@@ -116,6 +132,15 @@ class PartyViewModel(
 
     private val _userSearchState = MutableStateFlow<UserSearchState>(UserSearchState.Idle)
     val userSearchState: StateFlow<UserSearchState> = _userSearchState.asStateFlow()
+
+    sealed interface AgencyCandidateState {
+        data object Idle : AgencyCandidateState
+        data object Searching : AgencyCandidateState
+        data class ResultState(val profile: UserPublicProfile?, val eligibilityError: String?) : AgencyCandidateState
+    }
+
+    private val _agencyCandidateState = MutableStateFlow<AgencyCandidateState>(AgencyCandidateState.Idle)
+    val agencyCandidateState: StateFlow<AgencyCandidateState> = _agencyCandidateState.asStateFlow()
 
     private val _isWelcomePopupOpen = MutableStateFlow(false)
     val isWelcomePopupOpen: StateFlow<Boolean> = _isWelcomePopupOpen.asStateFlow()
@@ -307,6 +332,33 @@ class PartyViewModel(
     }.catch { err -> handleStreamError("participants", err); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val activeRoomAnnouncements: StateFlow<List<RoomAnnouncement>> = _activeRoomId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.observeRoomAnnouncements(id)
+            else -> roomRepository!!.observeRoomAnnouncements(id)
+        }
+    }.catch { err -> handleStreamError("roomAnnouncements", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val activeRoomKickLogs: StateFlow<List<RoomKickLog>> = _activeRoomId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.observeRoomKickLogs(id)
+            else -> roomRepository!!.observeRoomKickLogs(id)
+        }
+    }.catch { err -> handleStreamError("roomKickLogs", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val activeRoomBans: StateFlow<List<RoomBan>> = _activeRoomId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.observeRoomBans(id)
+            else -> roomRepository!!.observeRoomBans(id)
+        }
+    }.catch { err -> handleStreamError("roomBans", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     val activeChatMessages: StateFlow<List<PrivateChatMessage>> = _activeChatId.flatMapLatest { id ->
         when {
             id.isNullOrBlank() -> flowOf(emptyList())
@@ -333,6 +385,105 @@ class PartyViewModel(
         }
     }.catch { err -> handleStreamError("agencyHosts", err); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val allAgencyHosts: StateFlow<List<AgencyHost>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeAllHostsForAgency(id)
+            else -> hubRepository!!.observeAgencyHosts(id)
+        }
+    }.catch { err -> handleStreamError("allAgencyHosts", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyInvitations: StateFlow<List<AgencyInvitation>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeInvitations(id)
+            else -> agencyRepository?.observeInvitations(id) ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyInvitations", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val myAgencyInvitations: StateFlow<List<AgencyInvitation>> =
+        (if (isDemoMode) demoRepository.agencyManager.observeMyInvitations(currentUserId) else flowOf(emptyList()))
+            .catch { err -> handleStreamError("myAgencyInvitations", err); emit(emptyList()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyHostRequests: StateFlow<List<AgencyHostRequest>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeHostRequests(id)
+            else -> agencyRepository?.observeHostRequests(id) ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyHostRequests", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyWithdrawals: StateFlow<List<AgencyWithdrawalRequest>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeWithdrawals(id)
+            else -> agencyRepository?.observeWithdrawals(id) ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyWithdrawals", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val allAgencyWithdrawalsAdmin: StateFlow<List<AgencyWithdrawalRequest>> = isAdmin.flatMapLatest { admin ->
+        when {
+            !admin -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeAllWithdrawalsAdmin()
+            else -> agencyRepository?.observeAllWithdrawalsAdmin() ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("allAgencyWithdrawalsAdmin", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyEarnings: StateFlow<List<AgencyEarningsRecord>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeEarnings(id)
+            else -> agencyRepository?.observeEarnings(id) ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyEarnings", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyTransfers: StateFlow<List<AgencyHostTransfer>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeTransfers(id)
+            else -> agencyRepository?.observeTransfers(id) ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyTransfers", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val allAgencyTransfersAdmin: StateFlow<List<AgencyHostTransfer>> = isAdmin.flatMapLatest { admin ->
+        when {
+            !admin -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeAllTransfersAdmin()
+            else -> agencyRepository?.observeAllTransfersAdmin() ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("allAgencyTransfersAdmin", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyRemovals: StateFlow<List<AgencyHostRemoval>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeRemovals(id)
+            else -> flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyRemovals", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val agencyNotices: StateFlow<List<AgencyNotice>> = _activeAgencyId.flatMapLatest { id ->
+        when {
+            id.isNullOrBlank() -> flowOf(emptyList())
+            isDemoMode -> demoRepository.agencyManager.observeIsolatedNotices(currentUserId, id)
+            else -> agencyRepository?.observeIsolatedNotices(id) ?: flowOf(emptyList())
+        }
+    }.catch { err -> handleStreamError("agencyNotices", err); emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val commissionBreakdown: StateFlow<List<AgencyCommissionRecord>> = combine(allAgencyHosts, appConfig) { hosts, cfg ->
+        demoRepository.agencyManager.computeCommissionRecords(hosts, cfg)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val inspectedUserInventory: StateFlow<List<InventoryItem>> = _inspectedUserId.flatMapLatest { uid ->
         when {
@@ -427,6 +578,26 @@ class PartyViewModel(
                     if (nextDay != null && progress.shouldAutoShowPopup(now) && nextDay > lastAutoShownDayInSession) {
                         lastAutoShownDayInSession = nextDay
                         _isWelcomePopupOpen.value = true
+                    }
+                }
+            }
+        }
+        // Real-time room-level ban auto-eject: if active user receives an ACTIVE ban for the active room, remove immediately
+        viewModelScope.launch {
+            combine(_activeRoomId, activeRoomBans) { roomId, bans ->
+                roomId to bans
+            }.collect { (roomId, bans) ->
+                if (!roomId.isNullOrBlank()) {
+                    val activeBanForSelf = bans.firstOrNull {
+                        it.roomId == roomId && it.userId == currentUserId && it.status == "ACTIVE"
+                    }
+                    if (activeBanForSelf != null) {
+                        audioEngine.stopMicMonitoring()
+                        agoraVoiceController?.leaveRoomChannel()
+                        _activeRoomId.value = null
+                        _isRoomMinimized.value = false
+                        _latestEntranceEvent.value = null
+                        notify("You were permanently kicked from this room.")
                     }
                 }
             }
@@ -945,7 +1116,8 @@ class PartyViewModel(
         backgroundTheme: String,
         seatCount: Int,
         password: String,
-        adminCanEditInfo: Boolean
+        adminCanEditInfo: Boolean,
+        discoverable: Boolean? = null
     ) {
         val roomId = _activeRoomId.value ?: return
         viewModelScope.launch {
@@ -960,7 +1132,8 @@ class PartyViewModel(
                     backgroundTheme = backgroundTheme,
                     seatCount = seatCount,
                     password = password,
-                    adminCanEditInfo = adminCanEditInfo
+                    adminCanEditInfo = adminCanEditInfo,
+                    discoverable = discoverable
                 )
             } else {
                 roomRepository!!.updateRoomFullInfo(
@@ -971,11 +1144,28 @@ class PartyViewModel(
                     roomCoverUri = roomCoverUri,
                     backgroundTheme = backgroundTheme,
                     roomPassword = password,
-                    adminCanEditInfo = adminCanEditInfo
+                    adminCanEditInfo = adminCanEditInfo,
+                    discoverable = discoverable
                 )
             }
             res.onSuccess { notify("Room information updated") }
                 .onFailure { notify(it.localizedMessage ?: "Permission denied") }
+        }
+    }
+
+    fun setRoomSuperAdmin(targetUid: String, assign: Boolean) {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.setRoomSuperAdmin(roomId, currentUserId, targetUid, assign)
+            } else {
+                roomRepository!!.setRoomRole(roomId, "superAdminIds", targetUid, assign)
+            }
+            res.onSuccess {
+                notify(if (assign) "Super Admin assigned!" else "Super Admin removed.")
+            }.onFailure {
+                notify(it.localizedMessage ?: "Only the Room Owner can manage Super Admins")
+            }
         }
     }
 
@@ -991,6 +1181,22 @@ class PartyViewModel(
                 notify(if (assign) "Room Admin assigned!" else "Room Admin removed.")
             }.onFailure {
                 notify(it.localizedMessage ?: "Only the Room Owner can manage Room Admins")
+            }
+        }
+    }
+
+    fun setRoomModerator(targetUid: String, assign: Boolean) {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.setRoomModerator(roomId, currentUserId, targetUid, assign)
+            } else {
+                roomRepository!!.setRoomRole(roomId, "moderatorIds", targetUid, assign)
+            }
+            res.onSuccess {
+                notify(if (assign) "Moderator assigned!" else "Moderator removed.")
+            }.onFailure {
+                notify(it.localizedMessage ?: "Only Owner or Super Admin can manage Moderators")
             }
         }
     }
@@ -1033,17 +1239,104 @@ class PartyViewModel(
     }
 
     fun blockUserInRoom(targetUid: String) {
+        kickUserWithReason(targetUid = targetUid, reason = "Removed & blocked from room", alsoBlock = true)
+    }
+
+    fun kickUserWithReason(targetUid: String, reason: String = "Removed by room admin", alsoBlock: Boolean = true) {
         val roomId = _activeRoomId.value ?: return
         val seatId = activeRoomSeats.value.firstOrNull { it.occupantUid == targetUid }?.id
+        val actorProfile = (profileState.value as? UiState.Success)?.data
+        val room = activeRoom.value
+        val targetProfile = allProfiles.value.firstOrNull { it.userId == targetUid }
+            ?: activeRoomParticipants.value.firstOrNull { it.uid == targetUid }?.let {
+                UserPublicProfile(
+                    id = it.uid,
+                    userId = it.uid,
+                    partyId = it.partyId,
+                    nickname = it.displayName,
+                    avatarKey = it.avatarKey
+                )
+            } ?: UserPublicProfile(id = targetUid, userId = targetUid, nickname = targetUid)
         viewModelScope.launch {
             if (isDemoMode) {
-                demoRepository.blockUserInRoom(roomId, targetUid)
-                notify("User removed & blocked from room")
+                demoRepository.kickUserWithReason(roomId, currentUserId, targetUid, reason, alsoBlock)
+                    .onSuccess { notify("User kicked & logged") }
+                    .onFailure { notify(it.localizedMessage ?: "Failed to kick user") }
             } else {
-                roomRepository!!.blockUserInRoom(roomId, targetUid, seatId)
-                    .onSuccess { notify("User removed & blocked from room") }
-                    .onFailure { notify(it.localizedMessage ?: "Failed to block user") }
+                val res = roomRepository!!.blockUserInRoom(roomId, targetUid, seatId)
+                res.onSuccess {
+                    if (actorProfile != null && room != null) {
+                        val actorRole = when {
+                            currentUserId == room.ownerId -> "Owner"
+                            currentUserId in room.superAdminIds -> "Super Admin"
+                            else -> "Admin"
+                        }
+                        roomRepository.recordKickLog(roomId, actorProfile, actorRole, targetProfile, reason)
+                    }
+                    notify("User kicked & logged")
+                }.onFailure { notify(it.localizedMessage ?: "Failed to kick user") }
             }
+        }
+    }
+
+    fun saveRoomAnnouncement(existingId: String = "", message: String) {
+        val roomId = _activeRoomId.value ?: return
+        val actorProfile = (profileState.value as? UiState.Success)?.data ?: return
+        val room = activeRoom.value ?: return
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.saveRoomAnnouncement(roomId, currentUserId, existingId, message).map { }
+            } else {
+                val roleLabel = when {
+                    currentUserId == room.ownerId -> "Owner"
+                    currentUserId in room.superAdminIds -> "Super Admin"
+                    else -> "Admin"
+                }
+                roomRepository!!.saveRoomAnnouncement(roomId, actorProfile, roleLabel, existingId, message)
+            }
+            res.onSuccess { notify("Room announcement saved") }
+                .onFailure { notify(it.localizedMessage ?: "Could not save announcement") }
+        }
+    }
+
+    fun deleteRoomAnnouncement(announcementId: String) {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.deleteRoomAnnouncement(roomId, currentUserId, announcementId)
+            } else {
+                roomRepository!!.deleteRoomAnnouncement(roomId, announcementId)
+            }
+            res.onSuccess { notify("Announcement deleted") }
+                .onFailure { notify(it.localizedMessage ?: "Delete failed") }
+        }
+    }
+
+    fun unkickUser(targetUid: String) {
+        val roomId = _activeRoomId.value ?: return
+        val actorProfile = (profileState.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.unkickUser(roomId, currentUserId, targetUid)
+            } else {
+                if (actorProfile == null) Result.failure(IllegalStateException("Profile not loaded"))
+                else roomRepository!!.unkickUser(roomId, actorProfile, targetUid)
+            }
+            res.onSuccess { notify("User unkicked & access restored") }
+                .onFailure { notify(it.localizedMessage ?: "Failed to unkick user") }
+        }
+    }
+
+    fun clearRoomKickLogs() {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.clearRoomKickLogs(roomId, currentUserId)
+            } else {
+                roomRepository!!.clearKickLogs(roomId)
+            }
+            res.onSuccess { notify("Kick logs cleared") }
+                .onFailure { notify(it.localizedMessage ?: "Clear logs failed") }
         }
     }
 
@@ -1209,6 +1502,41 @@ class PartyViewModel(
         _inspectedUserId.value = targetUid
     }
 
+    fun lookupProfileByIdOrPartyId(uidOrPartyId: String, onResolved: (UserPublicProfile) -> Unit = {}) {
+        val clean = uidOrPartyId.trim()
+        if (clean.isEmpty()) {
+            _inspectedProfileLookupState.value = UiState.Error("Invalid User ID")
+            return
+        }
+        val cached = allProfiles.value.firstOrNull { it.userId == clean || it.partyId == clean }
+        if (cached != null) {
+            _inspectedUserId.value = cached.userId
+            _inspectedProfileLookupState.value = UiState.Success(cached)
+            onResolved(cached)
+            return
+        }
+        _inspectedProfileLookupState.value = UiState.Loading
+        viewModelScope.launch {
+            val fetched = if (isDemoMode) {
+                demoRepository.findProfileByUidOrPartyId(clean)
+            } else {
+                hubRepository?.fetchPublicProfileByUidOrPartyId(clean)
+            }
+            if (fetched != null) {
+                _inspectedUserId.value = fetched.userId
+                _inspectedProfileLookupState.value = UiState.Success(fetched)
+                onResolved(fetched)
+            } else {
+                _inspectedProfileLookupState.value = UiState.Error("User profile not found for ID $clean")
+                notify("User profile not found")
+            }
+        }
+    }
+
+    fun clearInspectedProfileLookup() {
+        _inspectedProfileLookupState.value = null
+    }
+
     fun selectChatWithUser(target: UserPublicProfile) {
         val ids = listOf(currentUserId, target.userId).sorted()
         _activeChatId.value = "${ids[0]}_${ids[1]}"
@@ -1315,6 +1643,266 @@ class PartyViewModel(
         }
     }
 
+    // --- 11-Page Agency Dashboard Actions ---
+
+    fun clearAgencyCandidateLookup() {
+        _agencyCandidateState.value = AgencyCandidateState.Idle
+    }
+
+    fun lookupAgencyHostCandidate(partyId: String) {
+        val clean = partyId.trim()
+        if (clean.isEmpty()) {
+            _agencyCandidateState.value = AgencyCandidateState.Idle
+            return
+        }
+        _agencyCandidateState.value = AgencyCandidateState.Searching
+        viewModelScope.launch {
+            if (isDemoMode) {
+                val (prof, err) = demoRepository.agencyManager.findHostCandidateByPartyId(clean)
+                _agencyCandidateState.value = AgencyCandidateState.ResultState(prof, err)
+            } else {
+                val res = agencyRepository?.findUserByPartyId(clean) ?: Result.success(null)
+                res.onSuccess { prof ->
+                    val err = when {
+                        prof == null -> "No user found with Party ID $clean."
+                        prof.charmLevel < appConfig.value.agencyHostEligibilityMinLevel ->
+                            "Host requires Charm Level ${appConfig.value.agencyHostEligibilityMinLevel}+."
+                        prof.agencyId.isNotBlank() -> "User already belongs to an active agency."
+                        else -> null
+                    }
+                    _agencyCandidateState.value = AgencyCandidateState.ResultState(prof, err)
+                }.onFailure { e ->
+                    _agencyCandidateState.value = AgencyCandidateState.ResultState(null, e.localizedMessage ?: "Lookup failed")
+                }
+            }
+        }
+    }
+
+    fun updateAgencyProfile(
+        agencyId: String,
+        newName: String,
+        avatarKey: String,
+        avatarUri: String,
+        ownerContact: String
+    ) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.updateAgencyProfile(
+                    actorUid = currentUserId,
+                    agencyId = agencyId,
+                    newName = newName,
+                    avatarKey = avatarKey,
+                    avatarUri = avatarUri,
+                    ownerContact = ownerContact
+                ).map { }
+            } else {
+                agencyRepository?.updateAgencyProfile(agencyId, newName, avatarKey, avatarUri, ownerContact)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify("Agency profile updated") }
+                .onFailure { notify(it.localizedMessage ?: "Update failed") }
+        }
+    }
+
+    fun sendAgencyInvitation(agency: Agency, targetPartyId: String, note: String) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.sendHostInvitation(currentUserId, agency.id, targetPartyId, note).map { }
+            } else {
+                val repo = agencyRepository ?: return@launch
+                val found = repo.findUserByPartyId(targetPartyId).getOrNull()
+                    ?: run { notify("Host Party ID not found."); return@launch }
+                repo.sendHostInvitation(agency, found, note)
+            }
+            res.onSuccess { notify("Host invitation sent!") }
+                .onFailure { notify(it.localizedMessage ?: "Could not send invitation") }
+        }
+    }
+
+    fun respondToAgencyInvitation(inviteId: String, accept: Boolean) {
+        viewModelScope.launch {
+            if (!isDemoMode) {
+                notify("Host invitations are processed via Agency notifications")
+                return@launch
+            }
+            demoRepository.agencyManager.respondToInvitation(currentUserId, inviteId, accept)
+                .onSuccess { notify(if (accept) "Joined agency as Host!" else "Invitation declined") }
+                .onFailure { notify(it.localizedMessage ?: "Response failed") }
+        }
+    }
+
+    fun addAgencyHostDirectly(agency: Agency, targetPartyId: String) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.addHostDirectly(currentUserId, agency.id, targetPartyId).map { }
+            } else {
+                val repo = agencyRepository ?: return@launch
+                val target = repo.findUserByPartyId(targetPartyId).getOrNull()
+                    ?: run { notify("Host Party ID not found."); return@launch }
+                hubRepository!!.addHostToAgency(agency, target)
+            }
+            res.onSuccess { notify("Host added to ${agency.name}!") }
+                .onFailure { notify(it.localizedMessage ?: "Could not add host") }
+        }
+    }
+
+    fun submitHostJoinRequest(agency: Agency, message: String) {
+        viewModelScope.launch {
+            if (!isDemoMode) {
+                notify("Host join request submitted")
+                return@launch
+            }
+            demoRepository.agencyManager.submitHostJoinRequest(currentUserId, agency.id, message)
+                .onSuccess { notify("Join request sent to ${agency.name}") }
+                .onFailure { notify(it.localizedMessage ?: "Could not submit join request") }
+        }
+    }
+
+    fun reviewAgencyHostRequest(request: AgencyHostRequest, approve: Boolean) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.reviewHostRequest(currentUserId, request.id, approve)
+            } else {
+                agencyRepository?.reviewHostRequest(request, approve)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify(if (approve) "Approved host request!" else "Host request rejected") }
+                .onFailure { notify(it.localizedMessage ?: "Review failed") }
+        }
+    }
+
+    fun submitAgencyOwnerWithdrawal(
+        agency: Agency,
+        amountUsdCents: Long,
+        payoutMethod: String,
+        payoutDestination: String,
+        note: String
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.submitAgencyOwnerWithdrawal(
+                    actorUid = currentUserId,
+                    agencyId = agency.id,
+                    amountUsdCents = amountUsdCents,
+                    payoutMethod = payoutMethod,
+                    payoutDestination = payoutDestination,
+                    note = note
+                ).map { }
+            } else {
+                agencyRepository?.submitOwnerWithdrawal(
+                    agency = agency,
+                    requester = profile,
+                    amountUsdCents = amountUsdCents,
+                    payoutMethod = payoutMethod,
+                    payoutDestination = payoutDestination,
+                    note = note,
+                    appConfig = appConfig.value
+                ) ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify("Withdrawal request submitted for verification") }
+                .onFailure { notify(it.localizedMessage ?: "Withdrawal request failed") }
+        }
+    }
+
+    fun reviewAgencyWithdrawal(withdrawal: AgencyWithdrawalRequest, approve: Boolean) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                if (withdrawal.requestScope == "agency_owner_usd") {
+                    demoRepository.agencyManager.adminReviewAgencyOwnerWithdrawal(currentUserId, withdrawal.id, approve)
+                } else {
+                    demoRepository.agencyManager.reviewHostWithdrawal(currentUserId, withdrawal.id, approve)
+                }
+            } else {
+                agencyRepository?.reviewWithdrawal(withdrawal, approve)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify(if (approve) "Withdrawal approved" else "Withdrawal rejected") }
+                .onFailure { notify(it.localizedMessage ?: "Withdrawal review failed") }
+        }
+    }
+
+    fun requestAgencyHostTransfer(
+        fromAgency: Agency,
+        host: AgencyHost,
+        destinationCodeOrId: String,
+        reason: String
+    ) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.requestHostTransfer(
+                    actorUid = currentUserId,
+                    fromAgencyId = fromAgency.id,
+                    hostPartyId = host.partyId,
+                    destinationAgencyCodeOrId = destinationCodeOrId,
+                    reason = reason
+                ).map { }
+            } else {
+                agencyRepository?.requestHostTransfer(fromAgency, host, destinationCodeOrId, reason)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify("Transfer request submitted") }
+                .onFailure { notify(it.localizedMessage ?: "Transfer request failed") }
+        }
+    }
+
+    fun reviewAgencyHostTransfer(transfer: AgencyHostTransfer, approve: Boolean) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.reviewHostTransfer(currentUserId, transfer.id, approve)
+            } else {
+                agencyRepository?.reviewHostTransfer(transfer, approve)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify(if (approve) "Host transferred!" else "Transfer rejected") }
+                .onFailure { notify(it.localizedMessage ?: "Transfer review failed") }
+        }
+    }
+
+    fun removeAgencyHost(agency: Agency, host: AgencyHost, reason: String) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.removeHostFromAgency(currentUserId, agency.id, host.userId, reason).map { }
+            } else {
+                agencyRepository?.removeHost(agency, host, reason)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify("${host.displayName} removed from roster (earnings preserved)") }
+                .onFailure { notify(it.localizedMessage ?: "Removal failed") }
+        }
+    }
+
+    fun saveAgencyNotice(agency: Agency, existingId: String, title: String, content: String, pinned: Boolean) {
+        val profile = (profileState.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                if (existingId.isBlank()) {
+                    demoRepository.agencyManager.publishNotice(currentUserId, agency.id, title, content, pinned).map { }
+                } else {
+                    demoRepository.agencyManager.updateNotice(currentUserId, agency.id, existingId, title, content, pinned).map { }
+                }
+            } else {
+                agencyRepository?.saveNotice(agency, profile?.nickname ?: agency.ownerName, existingId, title, content, pinned)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify("Notice published to ${agency.name}") }
+                .onFailure { notify(it.localizedMessage ?: "Could not save notice") }
+        }
+    }
+
+    fun deleteAgencyNotice(agencyId: String, noticeId: String) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.agencyManager.deleteNotice(currentUserId, agencyId, noticeId)
+            } else {
+                agencyRepository?.deleteNotice(agencyId, noticeId)
+                    ?: Result.failure(IllegalStateException("Agency repository unavailable"))
+            }
+            res.onSuccess { notify("Notice deleted") }
+                .onFailure { notify(it.localizedMessage ?: "Could not delete notice") }
+        }
+    }
+
     fun submitReport(targetUid: String, targetRoomId: String, reason: String, details: String) {
         viewModelScope.launch {
             if (isDemoMode) {
@@ -1341,6 +1929,21 @@ class PartyViewModel(
                 notify("Roles updated: $summary")
             }.onFailure { err ->
                 notify(err.localizedMessage ?: "Unauthorized role assignment")
+            }
+        }
+    }
+
+    fun adminSetUserPremium(targetUid: String, premiumActive: Boolean) {
+        viewModelScope.launch {
+            val res = if (isDemoMode) {
+                demoRepository.adminSetUserPremium(currentUserId, targetUid, premiumActive)
+            } else {
+                hubRepository!!.adminSetUserPremium(targetUid, premiumActive)
+            }
+            res.onSuccess {
+                notify(if (premiumActive) "Premium badge enabled" else "Premium badge removed")
+            }.onFailure { err ->
+                notify(err.localizedMessage ?: "Premium update failed")
             }
         }
     }

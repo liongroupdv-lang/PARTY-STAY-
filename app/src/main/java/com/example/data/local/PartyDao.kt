@@ -68,6 +68,9 @@ interface PartyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRoom(room: VoiceRoomEntity)
 
+    @Query("SELECT * FROM voice_rooms")
+    suspend fun getAllRooms(): List<VoiceRoomEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRooms(rooms: List<VoiceRoomEntity>)
 
@@ -83,6 +86,62 @@ interface PartyDao {
 
     @Query("DELETE FROM room_seats WHERE roomId = :roomId AND seatNumber > :maxSeats")
     suspend fun trimSeatsAbove(roomId: String, maxSeats: Int)
+
+    // Room Announcements & Kick Logs
+    @Query("SELECT * FROM room_announcements WHERE roomId = :roomId ORDER BY pinned DESC, updatedAtMillis DESC, createdAtMillis DESC")
+    fun observeRoomAnnouncements(roomId: String): Flow<List<RoomAnnouncementEntity>>
+
+    @Query("SELECT COUNT(*) FROM room_announcements")
+    suspend fun getRoomAnnouncementCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoomAnnouncement(announcement: RoomAnnouncementEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoomAnnouncements(announcements: List<RoomAnnouncementEntity>)
+
+    @Query("DELETE FROM room_announcements WHERE roomId = :roomId AND id = :announcementId")
+    suspend fun deleteRoomAnnouncement(roomId: String, announcementId: String)
+
+    @Query("SELECT * FROM room_kick_logs WHERE roomId = :roomId ORDER BY createdAtMillis DESC")
+    fun observeRoomKickLogs(roomId: String): Flow<List<RoomKickLogEntity>>
+
+    @Query("SELECT COUNT(*) FROM room_kick_logs")
+    suspend fun getRoomKickLogCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRoomKickLog(log: RoomKickLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoomKickLogs(logs: List<RoomKickLogEntity>)
+
+    @Query("SELECT * FROM room_kick_logs WHERE roomId = :roomId ORDER BY createdAtMillis DESC")
+    suspend fun getRoomKickLogs(roomId: String): List<RoomKickLogEntity>
+
+    @Query("UPDATE room_kick_logs SET status = :status, unbannedByUid = :unbannedByUid, unbannedByName = :unbannedByName, unbannedAtMillis = :unbannedAtMillis WHERE roomId = :roomId AND targetUid = :targetUid AND status = 'ACTIVE'")
+    suspend fun markKickLogsUnbanned(
+        roomId: String,
+        targetUid: String,
+        status: String,
+        unbannedByUid: String,
+        unbannedByName: String,
+        unbannedAtMillis: Long
+    )
+
+    @Query("DELETE FROM room_kick_logs WHERE roomId = :roomId")
+    suspend fun clearRoomKickLogs(roomId: String)
+
+    @Query("SELECT * FROM room_bans WHERE roomId = :roomId ORDER BY kickedAtMillis DESC")
+    fun observeRoomBans(roomId: String): Flow<List<RoomBanEntity>>
+
+    @Query("SELECT * FROM room_bans WHERE roomId = :roomId AND userId = :userId LIMIT 1")
+    suspend fun getRoomBan(roomId: String, userId: String): RoomBanEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoomBan(ban: RoomBanEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoomBans(bans: List<RoomBanEntity>)
 
     // Room Messages & Participants
     @Query("SELECT * FROM room_messages WHERE roomId = :roomId AND active = 1 ORDER BY createdAtMillis ASC")
@@ -192,6 +251,21 @@ interface PartyDao {
 
     @Query("SELECT * FROM agency_hosts WHERE agencyId = :agencyId AND active = 1")
     fun observeAgencyHosts(agencyId: String): Flow<List<AgencyHostEntity>>
+
+    @Query("SELECT * FROM agency_hosts WHERE agencyId = :agencyId ORDER BY active DESC, earnedCoins DESC")
+    fun observeAllAgencyHostsForAgency(agencyId: String): Flow<List<AgencyHostEntity>>
+
+    @Query("SELECT * FROM agency_hosts WHERE userId = :uid AND active = 1 LIMIT 1")
+    suspend fun getActiveAgencyMembershipForUser(uid: String): AgencyHostEntity?
+
+    @Query("SELECT * FROM agency_hosts WHERE agencyId = :agencyId AND userId = :uid LIMIT 1")
+    suspend fun getAgencyHostRecord(agencyId: String, uid: String): AgencyHostEntity?
+
+    @Query("SELECT * FROM agencies WHERE ownerUid = :ownerUid LIMIT 1")
+    suspend fun getAgencyByOwner(ownerUid: String): AgencyEntity?
+
+    @Query("SELECT * FROM agencies WHERE TRIM(agencyCode) = TRIM(:agencyCode) LIMIT 1")
+    suspend fun getAgencyByCode(agencyCode: String): AgencyEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAgencyHost(host: AgencyHostEntity)
@@ -324,4 +398,122 @@ interface PartyDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertDiamondAuditLog(log: DiamondAuditLogEntity)
+
+    // Agency Dashboard Operations
+    @Query("SELECT COUNT(*) FROM agency_invitations")
+    suspend fun getAgencyInvitationCount(): Int
+
+    @Query("SELECT * FROM agency_invitations WHERE agencyId = :agencyId ORDER BY createdAtMillis DESC")
+    fun observeAgencyInvitations(agencyId: String): Flow<List<AgencyInvitationEntity>>
+
+    @Query("SELECT * FROM agency_invitations WHERE targetUid = :targetUid ORDER BY createdAtMillis DESC")
+    fun observeInvitationsForTarget(targetUid: String): Flow<List<AgencyInvitationEntity>>
+
+    @Query("SELECT * FROM agency_invitations WHERE agencyId = :agencyId AND targetUid = :targetUid AND status = 'pending' LIMIT 1")
+    suspend fun findPendingInvitation(agencyId: String, targetUid: String): AgencyInvitationEntity?
+
+    @Query("SELECT * FROM agency_invitations WHERE id = :inviteId LIMIT 1")
+    suspend fun getAgencyInvitation(inviteId: String): AgencyInvitationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyInvitation(invite: AgencyInvitationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyInvitations(invites: List<AgencyInvitationEntity>)
+
+    @Query("SELECT COUNT(*) FROM agency_host_requests")
+    suspend fun getAgencyHostRequestCount(): Int
+
+    @Query("SELECT * FROM agency_host_requests WHERE agencyId = :agencyId ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, createdAtMillis DESC")
+    fun observeAgencyHostRequests(agencyId: String): Flow<List<AgencyHostRequestEntity>>
+
+    @Query("SELECT * FROM agency_host_requests WHERE agencyId = :agencyId AND applicantUid = :applicantUid AND status = 'pending' LIMIT 1")
+    suspend fun findPendingHostRequest(agencyId: String, applicantUid: String): AgencyHostRequestEntity?
+
+    @Query("SELECT * FROM agency_host_requests WHERE id = :requestId LIMIT 1")
+    suspend fun getAgencyHostRequest(requestId: String): AgencyHostRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyHostRequest(req: AgencyHostRequestEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyHostRequests(reqs: List<AgencyHostRequestEntity>)
+
+    @Query("SELECT COUNT(*) FROM agency_withdrawal_requests")
+    suspend fun getAgencyWithdrawalCount(): Int
+
+    @Query("SELECT * FROM agency_withdrawal_requests WHERE agencyId = :agencyId ORDER BY createdAtMillis DESC")
+    fun observeAgencyWithdrawals(agencyId: String): Flow<List<AgencyWithdrawalRequestEntity>>
+
+    @Query("SELECT * FROM agency_withdrawal_requests ORDER BY createdAtMillis DESC")
+    fun observeAllAgencyWithdrawals(): Flow<List<AgencyWithdrawalRequestEntity>>
+
+    @Query("SELECT * FROM agency_withdrawal_requests WHERE agencyId = :agencyId AND requesterUid = :requesterUid AND requestScope = :scope AND status = 'pending' LIMIT 1")
+    suspend fun findPendingAgencyWithdrawal(agencyId: String, requesterUid: String, scope: String): AgencyWithdrawalRequestEntity?
+
+    @Query("SELECT * FROM agency_withdrawal_requests WHERE id = :withdrawalId LIMIT 1")
+    suspend fun getAgencyWithdrawal(withdrawalId: String): AgencyWithdrawalRequestEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyWithdrawal(req: AgencyWithdrawalRequestEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyWithdrawals(reqs: List<AgencyWithdrawalRequestEntity>)
+
+    @Query("SELECT COUNT(*) FROM agency_earnings_records")
+    suspend fun getAgencyEarningsCount(): Int
+
+    @Query("SELECT * FROM agency_earnings_records WHERE agencyId = :agencyId ORDER BY createdAtMillis DESC")
+    fun observeAgencyEarnings(agencyId: String): Flow<List<AgencyEarningsRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyEarnings(records: List<AgencyEarningsRecordEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAgencyEarning(record: AgencyEarningsRecordEntity)
+
+    @Query("SELECT COUNT(*) FROM agency_host_transfers")
+    suspend fun getAgencyHostTransferCount(): Int
+
+    @Query("SELECT * FROM agency_host_transfers WHERE fromAgencyId = :agencyId OR toAgencyId = :agencyId ORDER BY createdAtMillis DESC")
+    fun observeAgencyTransfers(agencyId: String): Flow<List<AgencyHostTransferEntity>>
+
+    @Query("SELECT * FROM agency_host_transfers ORDER BY createdAtMillis DESC")
+    fun observeAllAgencyTransfers(): Flow<List<AgencyHostTransferEntity>>
+
+    @Query("SELECT * FROM agency_host_transfers WHERE hostUid = :hostUid AND status = 'pending' LIMIT 1")
+    suspend fun findPendingTransferForHost(hostUid: String): AgencyHostTransferEntity?
+
+    @Query("SELECT * FROM agency_host_transfers WHERE id = :transferId LIMIT 1")
+    suspend fun getAgencyTransfer(transferId: String): AgencyHostTransferEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyTransfer(transfer: AgencyHostTransferEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyTransfers(transfers: List<AgencyHostTransferEntity>)
+
+    @Query("SELECT * FROM agency_host_removals WHERE agencyId = :agencyId ORDER BY createdAtMillis DESC")
+    fun observeAgencyRemovals(agencyId: String): Flow<List<AgencyHostRemovalEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAgencyRemoval(removal: AgencyHostRemovalEntity)
+
+    @Query("SELECT COUNT(*) FROM agency_notices")
+    suspend fun getAgencyNoticeCount(): Int
+
+    @Query("SELECT * FROM agency_notices WHERE agencyId = :agencyId ORDER BY pinned DESC, updatedAtMillis DESC, createdAtMillis DESC")
+    fun observeAgencyNotices(agencyId: String): Flow<List<AgencyNoticeEntity>>
+
+    @Query("SELECT * FROM agency_notices WHERE id = :noticeId AND agencyId = :agencyId LIMIT 1")
+    suspend fun getAgencyNotice(agencyId: String, noticeId: String): AgencyNoticeEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyNotice(notice: AgencyNoticeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgencyNotices(notices: List<AgencyNoticeEntity>)
+
+    @Query("DELETE FROM agency_notices WHERE id = :noticeId AND agencyId = :agencyId")
+    suspend fun deleteAgencyNotice(agencyId: String, noticeId: String)
 }

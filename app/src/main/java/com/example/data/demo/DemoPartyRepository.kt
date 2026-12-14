@@ -28,6 +28,9 @@ import com.example.data.model.PartyStayCatalogDefaults
 import com.example.data.model.PrivateChatMessage
 import com.example.data.model.PrivateChatThread
 import com.example.data.model.RechargePaymentMethod
+import com.example.data.model.RoomAnnouncement
+import com.example.data.model.RoomBan
+import com.example.data.model.RoomKickLog
 import com.example.data.model.RoomMessage
 import com.example.data.model.RoomParticipant
 import com.example.data.model.RoomSeat
@@ -79,6 +82,8 @@ class DemoPartyRepository(context: Context) {
         return generated
     }
 
+    val agencyManager: DemoAgencyManager = DemoAgencyManager(db, dao) { ensureSeeded() }
+
     @Volatile
     private var seeded = false
 
@@ -96,22 +101,82 @@ class DemoPartyRepository(context: Context) {
                 if (dao.getProfileCount() == 0) {
                     seedDatabase()
                 } else {
-                    dao.getRoom("demo_room_tanim")?.let { tanimRoom ->
-                        if (tanimRoom.seatCount < 40) {
-                            dao.upsertRoom(tanimRoom.copy(seatCount = 40))
-                            val existingNums = dao.getSeats(tanimRoom.id).map { it.seatNumber }.toSet()
-                            val missing = (1..40).filterNot { it in existingNums }.map { num ->
-                                RoomSeat(id = "seat_$num", roomId = tanimRoom.id, seatNumber = num, hostUid = tanimRoom.ownerId).toEntity()
-                            }
-                            if (missing.isNotEmpty()) dao.upsertSeats(missing)
+                    val isUpgradingAnnouncements = dao.getRoomAnnouncementCount() == 0
+                    dao.getAllRooms().forEach { existingRoom ->
+                        val ownerProfile = dao.getProfile(existingRoom.ownerId)
+                        val resolvedCode = existingRoom.roomCode.ifBlank {
+                            ownerProfile?.partyId?.ifBlank { null }
+                                ?: (100000000 + kotlin.math.abs(existingRoom.id.hashCode()) % 899999999).toString()
                         }
+                        val resolvedAnnouncement = if (existingRoom.announcement.isBlank() ||
+                            existingRoom.announcement.contains("Popular", ignoreCase = true)
+                        ) {
+                            VoiceRoom.DEFAULT_ANNOUNCEMENT
+                        } else {
+                            existingRoom.announcement
+                        }
+                        if (existingRoom.seatCount != 40 || existingRoom.roomCode != resolvedCode || existingRoom.announcement != resolvedAnnouncement) {
+                            dao.upsertRoom(
+                                existingRoom.copy(
+                                    seatCount = 40,
+                                    roomCode = resolvedCode,
+                                    announcement = resolvedAnnouncement
+                                )
+                            )
+                        }
+                        val currentSeats = dao.getSeats(existingRoom.id)
+                        val seat0 = currentSeats.firstOrNull { it.seatNumber == 0 }
+                        if (seat0 == null) {
+                            dao.upsertSeats(
+                                listOf(
+                                    RoomSeat(
+                                        id = "seat_0",
+                                        roomId = existingRoom.id,
+                                        seatNumber = 0,
+                                        occupantUid = existingRoom.ownerId,
+                                        occupantName = existingRoom.ownerName,
+                                        occupantAvatarUri = ownerProfile?.avatarUri.orEmpty(),
+                                        occupantAvatarKey = ownerProfile?.avatarKey ?: existingRoom.ownerAvatarKey,
+                                        occupantIsPremium = ownerProfile?.premiumActive ?: false,
+                                        occupantVipLevel = ownerProfile?.vipLevel ?: 0,
+                                        occupantBadge = ownerProfile?.officialBadge.orEmpty(),
+                                        occupantCountryFlag = ownerProfile?.countryFlag ?: existingRoom.countryFlag,
+                                        occupantFrameId = ownerProfile?.equippedFrameId.orEmpty(),
+                                        hostUid = existingRoom.ownerId
+                                    ).toEntity()
+                                )
+                            )
+                        }
+                        val existingNums = dao.getSeats(existingRoom.id).map { it.seatNumber }.toSet()
+                        val missing = (0..39).filterNot { it in existingNums }.map { num ->
+                            RoomSeat(id = "seat_$num", roomId = existingRoom.id, seatNumber = num, hostUid = existingRoom.ownerId).toEntity()
+                        }
+                        if (missing.isNotEmpty()) dao.upsertSeats(missing)
+                        dao.trimSeatsAbove(existingRoom.id, 39)
                     }
                     DemoSampleData.initialDemoProfiles().forEach { sample ->
                         val existing = dao.getProfile(sample.userId)
                         if (existing == null) {
                             dao.upsertProfile(sample.toEntity())
-                        } else if (sample.followedUserIds.isNotEmpty() && existing.followedUserIds.isEmpty()) {
-                            dao.upsertProfile(existing.copy(followedUserIds = sample.followedUserIds))
+                        } else {
+                            var updated = existing
+                            if (sample.followedUserIds.isNotEmpty() && existing.followedUserIds.isEmpty()) {
+                                updated = updated.copy(followedUserIds = sample.followedUserIds)
+                            }
+                            if (isUpgradingAnnouncements && sample.premiumActive && !existing.premiumActive) {
+                                updated = updated.copy(premiumActive = true)
+                            }
+                            if (updated != existing) dao.upsertProfile(updated)
+                        }
+                    }
+                    if (isUpgradingAnnouncements) {
+                        DemoSampleData.initialDemoRoomAnnouncements().forEach { ann ->
+                            dao.upsertRoomAnnouncement(ann.toEntity())
+                        }
+                    }
+                    if (dao.getRoomKickLogCount() == 0) {
+                        DemoSampleData.initialDemoRoomKickLogs().forEach { log ->
+                            dao.insertRoomKickLog(log.toEntity())
                         }
                     }
                     if (dao.getDiamondPackageCount() == 0) {
@@ -120,6 +185,7 @@ class DemoPartyRepository(context: Context) {
                     if (dao.getOfflineSellerCount() == 0) {
                         dao.upsertOfflineSellers(DemoSampleData.initialOfflineSellers().map { it.toEntity() })
                     }
+                    agencyManager.seedAgencyCollectionsIfEmpty(System.currentTimeMillis() - 3600_000L)
                 }
                 seeded = true
             }
@@ -158,6 +224,12 @@ class DemoPartyRepository(context: Context) {
             DemoSampleData.initialDemoParticipants().values.forEach { parts ->
                 dao.upsertParticipants(parts.map { it.toEntity() })
             }
+            DemoSampleData.initialDemoRoomAnnouncements(baseTime).forEach { ann ->
+                dao.upsertRoomAnnouncement(ann.toEntity())
+            }
+            DemoSampleData.initialDemoRoomKickLogs(baseTime).forEach { log ->
+                dao.insertRoomKickLog(log.toEntity())
+            }
 
             dao.upsertCatalogItems(DemoSampleData.initialCatalog().map { it.toEntity() })
             listOf(AuthConfig.DEMO_HOST_UID, AuthConfig.DEMO_AGENCY_UID, AuthConfig.DEMO_ADMIN_UID).forEach { uid ->
@@ -170,10 +242,11 @@ class DemoPartyRepository(context: Context) {
             DemoSampleData.initialFamilyMembers().values.forEach { members ->
                 dao.upsertFamilyMembers(members.map { it.toEntity() })
             }
-            dao.upsertAgencies(DemoSampleData.initialAgencies().map { it.toEntity() })
+            dao.upsertAgencies(DemoSampleData.initialAgencies(baseTime).map { it.toEntity() })
             DemoSampleData.initialAgencyHosts().values.forEach { hosts ->
                 dao.upsertAgencyHosts(hosts.map { it.toEntity() })
             }
+            agencyManager.seedAgencyCollectionsIfEmpty(baseTime)
 
             val initialChats = DemoSampleData.initialChats(AuthConfig.DEMO_HOST_UID)
             initialChats.first.forEach { dao.upsertChatThread(it.toEntity(baseTime)) }
@@ -230,6 +303,24 @@ class DemoPartyRepository(context: Context) {
 
     fun observeParticipants(roomId: String): Flow<List<RoomParticipant>> =
         dao.observeParticipants(roomId).map { list -> list.map { it.toModel() } }
+
+    fun observeRoomAnnouncements(roomId: String): Flow<List<RoomAnnouncement>> =
+        dao.observeRoomAnnouncements(roomId).map { list -> list.map { it.toModel() } }
+
+    fun observeRoomKickLogs(roomId: String): Flow<List<RoomKickLog>> =
+        dao.observeRoomKickLogs(roomId).map { list -> list.map { it.toModel() } }
+
+    fun observeRoomBans(roomId: String): Flow<List<RoomBan>> =
+        dao.observeRoomBans(roomId).map { list -> list.map { it.toModel() } }
+
+    suspend fun findProfileByUidOrPartyId(uidOrPartyId: String): UserPublicProfile? {
+        ensureSeeded()
+        val clean = uidOrPartyId.trim()
+        if (clean.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            dao.getProfile(clean)?.toModel() ?: dao.findProfileByExactPartyId(clean)?.toModel()
+        }
+    }
 
     fun observeCatalog(): Flow<List<StoreCatalogItem>> =
         dao.observeCatalog().map { list -> list.map { it.toModel() } }
@@ -658,19 +749,18 @@ class DemoPartyRepository(context: Context) {
         seatCount: Int = 40
     ): Result<String> {
         ensureSeeded()
-        val normalizedSeats = when (seatCount) {
-            8, 16, 32, 40 -> seatCount
-            else -> 40
-        }
+        val normalizedSeats = 40
         return withContext(Dispatchers.IO) {
             val id = "room_${UUID.randomUUID().toString().take(8)}"
             val cleanTitle = title.trim().ifBlank { "${owner.nickname}'s Party" }
-            val cleanAnnouncement = announcement.trim().ifBlank {
-                "Welcome to $cleanTitle! Tap any empty seat to join on mic."
-            }
+            val cleanAnnouncement = announcement.trim().ifBlank { VoiceRoom.DEFAULT_ANNOUNCEMENT }
             val now = System.currentTimeMillis()
+            val generatedRoomCode = owner.partyId.ifBlank {
+                (100000000 + kotlin.math.abs(id.hashCode()) % 899999999).toString()
+            }
             val room = VoiceRoom(
                 id = id,
+                roomCode = generatedRoomCode,
                 ownerId = owner.userId,
                 ownerName = owner.nickname,
                 ownerAvatarKey = owner.avatarKey,
@@ -691,20 +781,25 @@ class DemoPartyRepository(context: Context) {
                 onlineCount = 1,
                 active = true,
                 discoverable = true,
+                superAdminIds = emptyList(),
                 adminIds = emptyList(),
+                moderatorIds = emptyList(),
                 adminCanEditInfo = false
             )
-            val seats = (1..normalizedSeats).map { num ->
-                if (num == 1) {
+            val seats = (0 until normalizedSeats).map { num ->
+                if (num == 0) {
                     RoomSeat(
-                        id = "seat_1",
+                        id = "seat_0",
                         roomId = id,
-                        seatNumber = 1,
+                        seatNumber = 0,
                         occupantUid = owner.userId,
                         occupantName = owner.nickname,
+                        occupantAvatarUri = owner.avatarUri,
                         occupantAvatarKey = owner.avatarKey,
+                        occupantIsPremium = owner.premiumActive,
                         occupantVipLevel = owner.vipLevel,
                         occupantBadge = owner.officialBadge,
+                        occupantCountryFlag = owner.countryFlag,
                         occupantFrameId = owner.equippedFrameId,
                         hostUid = owner.userId
                     )
@@ -717,8 +812,20 @@ class DemoPartyRepository(context: Context) {
                 roomId = id,
                 senderUid = "system",
                 senderName = "Party Stay",
-                text = "$cleanTitle opened with $normalizedSeats seats in ${countryOption.flag} ${countryOption.name}!",
+                text = "$cleanTitle opened with 40 seats in ${countryOption.flag} ${countryOption.name}!",
                 type = "system"
+            )
+            val initialAnnouncement = RoomAnnouncement(
+                id = "ann_${UUID.randomUUID().toString().take(8)}",
+                roomId = id,
+                authorUid = owner.userId,
+                authorName = owner.nickname,
+                authorAvatarUri = owner.avatarUri,
+                authorAvatarKey = owner.avatarKey,
+                authorRole = "Owner",
+                message = cleanAnnouncement,
+                createdAtMillis = now,
+                updatedAtMillis = now
             )
             val ownerParticipant = RoomParticipant(
                 id = owner.userId,
@@ -736,6 +843,7 @@ class DemoPartyRepository(context: Context) {
                 dao.upsertRoom(room.toEntity(createdAtMillis = now))
                 dao.upsertSeats(seats.map { it.toEntity() })
                 dao.insertRoomMessage(welcomeMsg.toEntity(createdAtMillis = now))
+                dao.upsertRoomAnnouncement(initialAnnouncement.toEntity())
                 dao.upsertParticipant(ownerParticipant.toEntity())
             }
             Result.success(id)
@@ -750,22 +858,42 @@ class DemoPartyRepository(context: Context) {
                 return@withContext Result.failure(IllegalStateException("This room has ended or does not exist."))
             }
             val existing = dao.getParticipants(roomId).firstOrNull { it.uid == profile.userId }
-            if (existing?.blocked == true) {
-                return@withContext Result.failure(IllegalStateException("You have been blocked from this room by the host."))
+            val activeBan = dao.getRoomBan(roomId, profile.userId)
+            if (activeBan?.status == "ACTIVE" || existing?.blocked == true) {
+                return@withContext Result.failure(
+                    SecurityException("You are permanently kicked from this room until unbanned by a room admin.")
+                )
             }
             db.withTransaction {
-                val targetSeats = when (roomEntity.seatCount) {
-                    8, 16, 32, 40 -> roomEntity.seatCount
-                    else -> 40
+                if (roomEntity.seatCount != 40) {
+                    dao.upsertRoom(roomEntity.copy(seatCount = 40))
                 }
                 val existingSeats = dao.getSeats(roomId)
-                if (existingSeats.size < targetSeats) {
-                    val existingNums = existingSeats.map { it.seatNumber }.toSet()
-                    val missingSeats = (1..targetSeats).filterNot { it in existingNums }.map { num ->
+                val existingNums = existingSeats.map { it.seatNumber }.toSet()
+                val missingSeats = (0..39).filterNot { it in existingNums }.map { num ->
+                    if (num == 0) {
+                        val ownerProf = dao.getProfile(roomEntity.ownerId)
+                        RoomSeat(
+                            id = "seat_0",
+                            roomId = roomId,
+                            seatNumber = 0,
+                            occupantUid = roomEntity.ownerId,
+                            occupantName = roomEntity.ownerName,
+                            occupantAvatarUri = ownerProf?.avatarUri.orEmpty(),
+                            occupantAvatarKey = ownerProf?.avatarKey ?: roomEntity.ownerAvatarKey,
+                            occupantIsPremium = ownerProf?.premiumActive ?: false,
+                            occupantVipLevel = ownerProf?.vipLevel ?: 0,
+                            occupantBadge = ownerProf?.officialBadge.orEmpty(),
+                            occupantCountryFlag = ownerProf?.countryFlag ?: roomEntity.countryFlag,
+                            occupantFrameId = ownerProf?.equippedFrameId.orEmpty(),
+                            hostUid = roomEntity.ownerId
+                        ).toEntity()
+                    } else {
                         RoomSeat(id = "seat_$num", roomId = roomId, seatNumber = num, hostUid = roomEntity.ownerId).toEntity()
                     }
-                    if (missingSeats.isNotEmpty()) dao.upsertSeats(missingSeats)
                 }
+                if (missingSeats.isNotEmpty()) dao.upsertSeats(missingSeats)
+                dao.trimSeatsAbove(roomId, 39)
                 val participant = RoomParticipant(
                     id = profile.userId,
                     roomId = roomId,
@@ -804,8 +932,20 @@ class DemoPartyRepository(context: Context) {
         withContext(Dispatchers.IO) {
             db.withTransaction {
                 val seats = dao.getSeats(roomId).map { seat ->
-                    if (seat.occupantUid == uid) {
-                        seat.copy(occupantUid = "", occupantName = "", occupantVipLevel = 0, occupantBadge = "", muted = false, speaking = false)
+                    if (seat.seatNumber >= 0 && seat.occupantUid == uid) {
+                        seat.copy(
+                            occupantUid = "",
+                            occupantName = "",
+                            occupantAvatarUri = "",
+                            occupantAvatarKey = "fox_gold",
+                            occupantIsPremium = false,
+                            occupantVipLevel = 0,
+                            occupantBadge = "",
+                            occupantCountryFlag = "",
+                            occupantFrameId = "",
+                            muted = false,
+                            speaking = false
+                        )
                     } else seat
                 }
                 dao.upsertSeats(seats)
@@ -823,14 +963,20 @@ class DemoPartyRepository(context: Context) {
         ensureSeeded()
         return withContext(Dispatchers.IO) {
             db.withTransaction {
+                val room = dao.getRoom(roomId)
+                    ?: return@withTransaction Result.failure(IllegalStateException("Room not found"))
+                val activeBan = dao.getRoomBan(roomId, profile.userId)
+                val part = dao.getParticipants(roomId).firstOrNull { it.uid == profile.userId }
+                if (activeBan?.status == "ACTIVE" || part?.blocked == true) {
+                    return@withTransaction Result.failure(
+                        SecurityException("You are permanently kicked from this room until unbanned by a room admin.")
+                    )
+                }
                 val existing = dao.getSeats(roomId)
                 val target = existing.firstOrNull { it.id == seatId }
                     ?: return@withTransaction Result.failure(IllegalStateException("Seat not found"))
-                if (target.locked) {
-                    return@withTransaction Result.failure(IllegalStateException("Seat is locked"))
-                }
-                if (target.occupantUid.isNotBlank() && target.occupantUid != profile.userId) {
-                    return@withTransaction Result.failure(IllegalStateException("Seat already occupied"))
+                if (target.locked || (target.occupantUid.isNotBlank() && target.occupantUid != profile.userId)) {
+                    return@withTransaction Result.failure(IllegalStateException("This seat is no longer available."))
                 }
                 val previousWasMuted = existing.firstOrNull { it.occupantUid == profile.userId }?.muted ?: false
                 val updated = existing.map { s ->
@@ -838,19 +984,26 @@ class DemoPartyRepository(context: Context) {
                         s.id == seatId -> s.copy(
                             occupantUid = profile.userId,
                             occupantName = profile.nickname,
+                            occupantAvatarUri = profile.avatarUri,
                             occupantAvatarKey = profile.avatarKey,
+                            occupantIsPremium = profile.premiumActive,
                             occupantVipLevel = profile.vipLevel,
                             occupantBadge = profile.officialBadge,
+                            occupantCountryFlag = profile.countryFlag,
                             occupantFrameId = profile.equippedFrameId,
+                            hostUid = room.ownerId,
                             muted = previousWasMuted,
                             speaking = false
                         )
-                        s.occupantUid == profile.userId -> s.copy(
+                        s.seatNumber >= 0 && s.occupantUid == profile.userId -> s.copy(
                             occupantUid = "",
                             occupantName = "",
+                            occupantAvatarUri = "",
                             occupantAvatarKey = "fox_gold",
+                            occupantIsPremium = false,
                             occupantVipLevel = 0,
                             occupantBadge = "",
+                            occupantCountryFlag = "",
                             occupantFrameId = "",
                             muted = false,
                             speaking = false
@@ -868,30 +1021,46 @@ class DemoPartyRepository(context: Context) {
         ensureSeeded()
         return withContext(Dispatchers.IO) {
             db.withTransaction {
+                val room = dao.getRoom(roomId)
+                    ?: return@withTransaction Result.failure(IllegalStateException("Room not found"))
+                val activeBan = dao.getRoomBan(roomId, target.userId)
+                val part = dao.getParticipants(roomId).firstOrNull { it.uid == target.userId }
+                if (activeBan?.status == "ACTIVE" || part?.blocked == true) {
+                    return@withTransaction Result.failure(
+                        SecurityException("This user is banned from the room and must be unbanned first.")
+                    )
+                }
                 val existing = dao.getSeats(roomId)
                 val seat = existing.firstOrNull { it.id == seatId }
                     ?: return@withTransaction Result.failure(IllegalStateException("Seat not found"))
                 if (seat.occupantUid.isNotBlank() && seat.occupantUid != target.userId) {
-                    return@withTransaction Result.failure(IllegalStateException("Seat already occupied"))
+                    return@withTransaction Result.failure(IllegalStateException("This seat is no longer available."))
                 }
                 val updated = existing.map { s ->
                     when {
                         s.id == seatId -> s.copy(
                             occupantUid = target.userId,
                             occupantName = target.nickname,
+                            occupantAvatarUri = target.avatarUri,
                             occupantAvatarKey = target.avatarKey,
+                            occupantIsPremium = target.premiumActive,
                             occupantVipLevel = target.vipLevel,
                             occupantBadge = target.officialBadge,
+                            occupantCountryFlag = target.countryFlag,
                             occupantFrameId = target.equippedFrameId,
+                            hostUid = room.ownerId,
                             muted = false,
                             locked = false
                         )
-                        s.occupantUid == target.userId -> s.copy(
+                        s.seatNumber >= 0 && s.occupantUid == target.userId -> s.copy(
                             occupantUid = "",
                             occupantName = "",
+                            occupantAvatarUri = "",
                             occupantAvatarKey = "fox_gold",
+                            occupantIsPremium = false,
                             occupantVipLevel = 0,
                             occupantBadge = "",
+                            occupantCountryFlag = "",
                             occupantFrameId = "",
                             muted = false,
                             speaking = false
@@ -909,7 +1078,21 @@ class DemoPartyRepository(context: Context) {
         ensureSeeded()
         withContext(Dispatchers.IO) {
             val updated = dao.getSeats(roomId).map { s ->
-                if (s.id == seatId) s.copy(occupantUid = "", occupantName = "", occupantVipLevel = 0, occupantBadge = "", muted = false, speaking = false) else s
+                if (s.id == seatId) {
+                    s.copy(
+                        occupantUid = "",
+                        occupantName = "",
+                        occupantAvatarUri = "",
+                        occupantAvatarKey = "fox_gold",
+                        occupantIsPremium = false,
+                        occupantVipLevel = 0,
+                        occupantBadge = "",
+                        occupantCountryFlag = "",
+                        occupantFrameId = "",
+                        muted = false,
+                        speaking = false
+                    )
+                } else s
             }
             dao.upsertSeats(updated)
         }
@@ -930,8 +1113,22 @@ class DemoPartyRepository(context: Context) {
         withContext(Dispatchers.IO) {
             val updated = dao.getSeats(roomId).map { s ->
                 if (s.id == seatId) {
-                    if (locked) s.copy(locked = true, occupantUid = "", occupantName = "", occupantVipLevel = 0, muted = false, speaking = false)
-                    else s.copy(locked = false)
+                    if (locked) {
+                        s.copy(
+                            locked = true,
+                            occupantUid = "",
+                            occupantName = "",
+                            occupantAvatarUri = "",
+                            occupantAvatarKey = "fox_gold",
+                            occupantIsPremium = false,
+                            occupantVipLevel = 0,
+                            occupantBadge = "",
+                            occupantCountryFlag = "",
+                            occupantFrameId = "",
+                            muted = false,
+                            speaking = false
+                        )
+                    } else s.copy(locked = false)
                 } else s
             }
             dao.upsertSeats(updated)
@@ -965,51 +1162,46 @@ class DemoPartyRepository(context: Context) {
         backgroundTheme: String,
         seatCount: Int,
         password: String,
-        adminCanEditInfo: Boolean
+        adminCanEditInfo: Boolean,
+        discoverable: Boolean? = null
     ): Result<Unit> {
         ensureSeeded()
         return withContext(Dispatchers.IO) {
             val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
             val isOwner = room.ownerId == actorUid
-            val isGrantedAdmin = actorUid in room.adminIds && room.adminCanEditInfo
+            val isGrantedAdmin = (actorUid in room.superAdminIds || actorUid in room.adminIds) && room.adminCanEditInfo
             if (!isOwner && !isGrantedAdmin) {
                 return@withContext Result.failure(IllegalStateException("Only the Room Owner can modify room information."))
             }
             val cleanPass = password.trim()
-            val normalizedSeats = when (seatCount) {
-                8, 16, 32, 40 -> seatCount
-                else -> room.seatCount
-            }
+            val normalizedSeats = 40
             db.withTransaction {
                 if (isOwner) {
                     dao.upsertRoom(
                         room.copy(
                             title = title.trim().ifBlank { room.title }.take(80),
-                            announcement = announcement.trim().take(240),
+                            announcement = announcement.trim().ifBlank { VoiceRoom.DEFAULT_ANNOUNCEMENT }.take(240),
                             roomAvatarUri = roomAvatarUri,
                             roomCoverUri = roomCoverUri,
                             backgroundTheme = backgroundTheme,
                             seatCount = normalizedSeats,
                             roomPassword = cleanPass,
                             passwordProtected = cleanPass.isNotBlank(),
-                            adminCanEditInfo = adminCanEditInfo
+                            adminCanEditInfo = adminCanEditInfo,
+                            discoverable = discoverable ?: room.discoverable
                         )
                     )
                     val existingSeats = dao.getSeats(roomId)
-                    if (existingSeats.size < normalizedSeats) {
-                        val existingNums = existingSeats.map { it.seatNumber }.toSet()
-                        val added = (1..normalizedSeats).filterNot { it in existingNums }.map { num ->
-                            RoomSeat(id = "seat_$num", roomId = roomId, seatNumber = num, hostUid = room.ownerId).toEntity()
-                        }
-                        if (added.isNotEmpty()) dao.upsertSeats(added)
-                    } else if (existingSeats.size > normalizedSeats) {
-                        dao.trimSeatsAbove(roomId, normalizedSeats)
+                    val existingNums = existingSeats.map { it.seatNumber }.toSet()
+                    val added = (0..39).filterNot { it in existingNums }.map { num ->
+                        RoomSeat(id = "seat_$num", roomId = roomId, seatNumber = num, hostUid = room.ownerId).toEntity()
                     }
+                    if (added.isNotEmpty()) dao.upsertSeats(added)
+                    dao.trimSeatsAbove(roomId, 39)
                 } else {
-                    // Admin with granted info permission can update announcement & background theme
                     dao.upsertRoom(
                         room.copy(
-                            announcement = announcement.trim().take(240),
+                            announcement = announcement.trim().ifBlank { room.announcement }.take(240),
                             backgroundTheme = backgroundTheme
                         )
                     )
@@ -1019,25 +1211,57 @@ class DemoPartyRepository(context: Context) {
         }
     }
 
-    suspend fun setRoomAdmin(roomId: String, actorUid: String, targetUid: String, assign: Boolean): Result<Unit> {
+    suspend fun setRoomSuperAdmin(roomId: String, actorUid: String, targetUid: String, assign: Boolean): Result<Unit> {
         ensureSeeded()
         return withContext(Dispatchers.IO) {
             val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
             if (room.ownerId != actorUid) {
-                return@withContext Result.failure(IllegalStateException("Only the Room Owner can assign or remove Room Admins."))
+                return@withContext Result.failure(SecurityException("Only the Room Owner can assign or remove Super Admins."))
             }
-            if (targetUid.isBlank()) return@withContext Result.failure(IllegalStateException("Invalid user"))
+            if (targetUid.isBlank() || targetUid == room.ownerId) {
+                return@withContext Result.failure(IllegalArgumentException("Invalid target user"))
+            }
+            val updatedSuperAdmins = if (assign) (room.superAdminIds + targetUid).distinct() else room.superAdminIds.filterNot { it == targetUid }
+            val updatedAdmins = if (assign) (room.adminIds + targetUid).distinct() else room.adminIds
+            dao.upsertRoom(room.copy(superAdminIds = updatedSuperAdmins, adminIds = updatedAdmins))
+            Result.success(Unit)
+        }
+    }
+
+    suspend fun setRoomAdmin(roomId: String, actorUid: String, targetUid: String, assign: Boolean): Result<Unit> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            if (room.ownerId != actorUid && actorUid !in room.superAdminIds) {
+                return@withContext Result.failure(SecurityException("Only the Room Owner or Super Admin can manage Room Admins."))
+            }
+            if (targetUid.isBlank() || targetUid == room.ownerId) return@withContext Result.failure(IllegalStateException("Invalid user"))
             val updatedAdmins = if (assign) {
                 (room.adminIds + targetUid).distinct()
             } else {
                 room.adminIds.filterNot { it == targetUid }
             }
+            val updatedSuperAdmins = if (assign) room.superAdminIds else room.superAdminIds.filterNot { it == targetUid }
             val updatedCoHosts = if (assign) {
                 (room.coHostIds + targetUid).distinct()
             } else {
                 room.coHostIds.filterNot { it == targetUid }
             }
-            dao.upsertRoom(room.copy(adminIds = updatedAdmins, coHostIds = updatedCoHosts))
+            dao.upsertRoom(room.copy(superAdminIds = updatedSuperAdmins, adminIds = updatedAdmins, coHostIds = updatedCoHosts))
+            Result.success(Unit)
+        }
+    }
+
+    suspend fun setRoomModerator(roomId: String, actorUid: String, targetUid: String, assign: Boolean): Result<Unit> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            if (room.ownerId != actorUid && actorUid !in room.superAdminIds) {
+                return@withContext Result.failure(SecurityException("Only the Room Owner or Super Admin can manage Moderators."))
+            }
+            if (targetUid.isBlank() || targetUid == room.ownerId) return@withContext Result.failure(IllegalArgumentException("Invalid user"))
+            val updatedMods = if (assign) (room.moderatorIds + targetUid).distinct() else room.moderatorIds.filterNot { it == targetUid }
+            dao.upsertRoom(room.copy(moderatorIds = updatedMods))
             Result.success(Unit)
         }
     }
@@ -1046,7 +1270,7 @@ class DemoPartyRepository(context: Context) {
         ensureSeeded()
         return withContext(Dispatchers.IO) {
             val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
-            if (room.ownerId != actorUid) {
+            if (room.ownerId != actorUid && actorUid !in room.superAdminIds) {
                 return@withContext Result.failure(IllegalStateException("Only the Room Owner can assign or remove Co-Hosts."))
             }
             if (targetUid.isBlank()) return@withContext Result.failure(IllegalStateException("Invalid user"))
@@ -1072,18 +1296,298 @@ class DemoPartyRepository(context: Context) {
         }
     }
 
-    suspend fun blockUserInRoom(roomId: String, targetUid: String) {
+    suspend fun kickUserWithReason(
+        roomId: String,
+        actorUid: String,
+        targetUid: String,
+        reason: String = "Removed by room admin",
+        alsoBlock: Boolean = true
+    ): Result<RoomKickLog> {
         ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            val isAuthorized = room.ownerId == actorUid ||
+                actorUid in room.superAdminIds ||
+                actorUid in room.adminIds ||
+                actorUid in room.moderatorIds ||
+                actorUid in room.coHostIds ||
+                isAuthorizedAdminUser(actorUid)
+            if (!isAuthorized) {
+                return@withContext Result.failure(SecurityException("Only Room Owner or Admins can kick users."))
+            }
+            if (targetUid == room.ownerId) {
+                return@withContext Result.failure(SecurityException("Room Owner cannot be kicked."))
+            }
+            val actorProf = dao.getProfile(actorUid)
+            val targetProf = dao.getProfile(targetUid)
+            val targetPart = dao.getParticipants(roomId).firstOrNull { it.uid == targetUid }
+            val now = System.currentTimeMillis()
+            val actorRole = when {
+                actorUid == room.ownerId -> "Owner"
+                actorUid in room.superAdminIds -> "Super Admin"
+                actorUid in room.adminIds -> "Admin"
+                else -> "Moderator"
+            }
+            val cleanReason = reason.trim().ifBlank { "Removed by room admin" }.take(200)
+            val targetName = targetProf?.nickname ?: targetPart?.displayName ?: targetUid
+            val targetPartyId = targetProf?.partyId ?: targetPart?.partyId.orEmpty()
+            val targetAvatarKey = targetProf?.avatarKey ?: targetPart?.avatarKey ?: "fox_gold"
+            val targetAvatarUri = targetProf?.avatarUri.orEmpty()
+            val actorName = actorProf?.nickname ?: if (actorUid == room.ownerId) room.ownerName else "Admin"
+            val actorPartyId = actorProf?.partyId.orEmpty()
+            val logStatus = if (alsoBlock) "ACTIVE" else "INACTIVE"
+            val log = RoomKickLog(
+                id = "klog_${UUID.randomUUID().toString().take(8)}",
+                roomId = roomId,
+                actorUid = actorUid,
+                actorName = actorName,
+                actorPartyId = actorPartyId,
+                actorAvatarKey = actorProf?.avatarKey ?: "fox_gold",
+                actorAvatarUri = actorProf?.avatarUri.orEmpty(),
+                actorRole = actorRole,
+                targetUid = targetUid,
+                targetName = targetName,
+                targetPartyId = targetPartyId,
+                targetAvatarKey = targetAvatarKey,
+                targetAvatarUri = targetAvatarUri,
+                reason = cleanReason,
+                status = logStatus,
+                createdAtMillis = now
+            )
+            db.withTransaction {
+                val seats = dao.getSeats(roomId).map { s ->
+                    if (s.seatNumber >= 0 && s.occupantUid == targetUid) {
+                        s.copy(
+                            occupantUid = "",
+                            occupantName = "",
+                            occupantAvatarUri = "",
+                            occupantAvatarKey = "fox_gold",
+                            occupantIsPremium = false,
+                            occupantVipLevel = 0,
+                            occupantBadge = "",
+                            occupantCountryFlag = "",
+                            occupantFrameId = "",
+                            muted = false,
+                            speaking = false
+                        )
+                    } else s
+                }
+                dao.upsertSeats(seats)
+                val updatedPart = (targetPart?.toModel() ?: RoomParticipant(
+                    id = targetUid,
+                    roomId = roomId,
+                    uid = targetUid,
+                    displayName = targetName,
+                    partyId = targetPartyId,
+                    avatarKey = targetAvatarKey
+                )).copy(blocked = alsoBlock, active = false)
+                dao.upsertParticipant(updatedPart.toEntity())
+                if (alsoBlock) {
+                    dao.upsertRoomBan(
+                        RoomBan(
+                            id = targetUid,
+                            roomId = roomId,
+                            userId = targetUid,
+                            targetName = targetName,
+                            targetPartyId = targetPartyId,
+                            targetAvatarKey = targetAvatarKey,
+                            targetAvatarUri = targetAvatarUri,
+                            kickedByUid = actorUid,
+                            kickedByName = actorName,
+                            kickedByPartyId = actorPartyId,
+                            kickedByRole = actorRole,
+                            reason = cleanReason,
+                            status = "ACTIVE",
+                            kickedAtMillis = now
+                        ).toEntity()
+                    )
+                }
+                dao.insertRoomKickLog(log.toEntity())
+            }
+            Result.success(log)
+        }
+    }
+
+    suspend fun unkickUser(
+        roomId: String,
+        actorUid: String,
+        targetUid: String
+    ): Result<Unit> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            val isAuthorized = room.ownerId == actorUid ||
+                actorUid in room.superAdminIds ||
+                actorUid in room.adminIds ||
+                actorUid in room.moderatorIds ||
+                isAuthorizedAdminUser(actorUid)
+            if (!isAuthorized) {
+                return@withContext Result.failure(SecurityException("Only Room Owner or Admins can unkick users."))
+            }
+            val actorProf = dao.getProfile(actorUid)
+            val actorName = actorProf?.nickname ?: if (actorUid == room.ownerId) room.ownerName else "Admin"
+            val targetProf = dao.getProfile(targetUid)
+            val existingBan = dao.getRoomBan(roomId, targetUid)
+            val targetPart = dao.getParticipants(roomId).firstOrNull { it.uid == targetUid }
+            val targetName = targetProf?.nickname ?: existingBan?.targetName ?: targetPart?.displayName ?: targetUid
+            val now = System.currentTimeMillis()
+            db.withTransaction {
+                if (existingBan != null) {
+                    dao.upsertRoomBan(
+                        existingBan.copy(
+                            status = "INACTIVE",
+                            unbannedByUid = actorUid,
+                            unbannedByName = actorName,
+                            unbannedAtMillis = now
+                        )
+                    )
+                } else {
+                    dao.upsertRoomBan(
+                        RoomBan(
+                            id = targetUid,
+                            roomId = roomId,
+                            userId = targetUid,
+                            targetName = targetName,
+                            targetPartyId = targetProf?.partyId.orEmpty(),
+                            status = "INACTIVE",
+                            unbannedByUid = actorUid,
+                            unbannedByName = actorName,
+                            unbannedAtMillis = now
+                        ).toEntity()
+                    )
+                }
+                dao.markKickLogsUnbanned(
+                    roomId = roomId,
+                    targetUid = targetUid,
+                    status = "INACTIVE",
+                    unbannedByUid = actorUid,
+                    unbannedByName = actorName,
+                    unbannedAtMillis = now
+                )
+                targetPart?.let { part ->
+                    dao.upsertParticipant(part.copy(blocked = false))
+                }
+                dao.insertRoomMessage(
+                    RoomMessage(
+                        id = UUID.randomUUID().toString(),
+                        roomId = roomId,
+                        senderUid = "system",
+                        senderName = "Party Stay",
+                        text = "$targetName was unbanned by $actorName",
+                        type = "system"
+                    ).toEntity(now)
+                )
+            }
+            Result.success(Unit)
+        }
+    }
+
+    suspend fun blockUserInRoom(roomId: String, targetUid: String, actorUid: String = "") {
+        ensureSeeded()
+        val room = withContext(Dispatchers.IO) { dao.getRoom(roomId) }
+        val resolvedActor = actorUid.ifBlank { room?.ownerId.orEmpty() }
+        if (resolvedActor.isNotBlank()) {
+            kickUserWithReason(roomId, resolvedActor, targetUid, "Removed & blocked from room", alsoBlock = true)
+            return
+        }
         withContext(Dispatchers.IO) {
             db.withTransaction {
                 val seats = dao.getSeats(roomId).map { s ->
-                    if (s.occupantUid == targetUid) s.copy(occupantUid = "", occupantName = "", occupantVipLevel = 0, muted = false, speaking = false) else s
+                    if (s.seatNumber >= 0 && s.occupantUid == targetUid) {
+                        s.copy(
+                            occupantUid = "",
+                            occupantName = "",
+                            occupantAvatarUri = "",
+                            occupantAvatarKey = "fox_gold",
+                            occupantIsPremium = false,
+                            occupantVipLevel = 0,
+                            occupantBadge = "",
+                            occupantCountryFlag = "",
+                            occupantFrameId = "",
+                            muted = false,
+                            speaking = false
+                        )
+                    } else s
                 }
                 dao.upsertSeats(seats)
                 dao.getParticipants(roomId).firstOrNull { it.uid == targetUid }?.let { part ->
                     dao.upsertParticipant(part.copy(blocked = true, active = false))
                 }
             }
+        }
+    }
+
+    suspend fun saveRoomAnnouncement(
+        roomId: String,
+        actorUid: String,
+        existingId: String = "",
+        message: String
+    ): Result<RoomAnnouncement> {
+        ensureSeeded()
+        val cleanMsg = message.trim().take(280)
+        if (cleanMsg.isBlank()) {
+            return Result.failure(IllegalArgumentException("Announcement message cannot be empty."))
+        }
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            val isAuthorized = room.ownerId == actorUid || actorUid in room.superAdminIds || actorUid in room.adminIds || isAuthorizedAdminUser(actorUid)
+            if (!isAuthorized) {
+                return@withContext Result.failure(SecurityException("Only Room Owner or Admins can post announcements."))
+            }
+            val actorProf = dao.getProfile(actorUid)
+            val now = System.currentTimeMillis()
+            val roleLabel = when {
+                actorUid == room.ownerId -> "Owner"
+                actorUid in room.superAdminIds -> "Super Admin"
+                else -> "Admin"
+            }
+            val id = existingId.ifBlank { "ann_${UUID.randomUUID().toString().take(8)}" }
+            val existingAnn = if (existingId.isNotBlank()) {
+                dao.observeRoomAnnouncements(roomId).let { null }
+            } else null
+            val ann = RoomAnnouncement(
+                id = id,
+                roomId = roomId,
+                authorUid = actorUid,
+                authorName = actorProf?.nickname ?: room.ownerName,
+                authorAvatarUri = actorProf?.avatarUri.orEmpty(),
+                authorAvatarKey = actorProf?.avatarKey ?: "fox_gold",
+                authorRole = roleLabel,
+                message = cleanMsg,
+                createdAtMillis = existingAnn ?: now,
+                updatedAtMillis = now
+            )
+            db.withTransaction {
+                dao.upsertRoomAnnouncement(ann.toEntity())
+                dao.upsertRoom(room.copy(announcement = cleanMsg.take(240)))
+            }
+            Result.success(ann)
+        }
+    }
+
+    suspend fun deleteRoomAnnouncement(roomId: String, actorUid: String, announcementId: String): Result<Unit> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            val isAuthorized = room.ownerId == actorUid || actorUid in room.superAdminIds || actorUid in room.adminIds || isAuthorizedAdminUser(actorUid)
+            if (!isAuthorized) {
+                return@withContext Result.failure(SecurityException("Only Room Owner or Admins can delete announcements."))
+            }
+            dao.deleteRoomAnnouncement(roomId, announcementId)
+            Result.success(Unit)
+        }
+    }
+
+    suspend fun clearRoomKickLogs(roomId: String, actorUid: String): Result<Unit> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            val room = dao.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
+            val isAuthorized = room.ownerId == actorUid || actorUid in room.superAdminIds || actorUid in room.adminIds || isAuthorizedAdminUser(actorUid)
+            if (!isAuthorized) {
+                return@withContext Result.failure(SecurityException("Only Room Owner or Admins can clear kick logs."))
+            }
+            dao.clearRoomKickLogs(roomId)
+            Result.success(Unit)
         }
     }
 
@@ -1778,6 +2282,32 @@ class DemoPartyRepository(context: Context) {
                             createdAtMillis = now
                         ).toEntity()
                     )
+                }
+            }
+            Result.success(Unit)
+        }
+    }
+
+    suspend fun adminSetUserPremium(
+        actorUid: String,
+        targetUid: String,
+        premiumActive: Boolean
+    ): Result<Unit> {
+        ensureSeeded()
+        return withContext(Dispatchers.IO) {
+            if (!isAuthorizedAdminUser(actorUid)) {
+                return@withContext Result.failure(SecurityException("Unauthorized: Admin access required."))
+            }
+            val targetProf = dao.getProfile(targetUid)
+                ?: return@withContext Result.failure(IllegalArgumentException("Target user profile not found."))
+            db.withTransaction {
+                dao.upsertProfile(targetProf.copy(premiumActive = premiumActive))
+                dao.getAllRooms().forEach { room ->
+                    val seats = dao.getSeats(room.id)
+                    val changed = seats.filter { it.occupantUid == targetUid }.map {
+                        it.copy(occupantIsPremium = premiumActive)
+                    }
+                    if (changed.isNotEmpty()) dao.upsertSeats(changed)
                 }
             }
             Result.success(Unit)

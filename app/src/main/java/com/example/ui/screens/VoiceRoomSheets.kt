@@ -13,12 +13,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -69,6 +73,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -92,6 +97,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.InventoryItem
+import com.example.data.model.RoomBan
+import com.example.data.model.RoomKickLog
 import com.example.data.model.RoomParticipant
 import com.example.data.model.RoomSeat
 import com.example.data.model.StoreCatalogItem
@@ -419,10 +426,24 @@ fun RoomOnlineSheet(
                         val occupied = seats.filter { it.occupantUid.isNotBlank() }
                         items(occupied, key = { it.seatNumber }) { s ->
                             val isAssignedAdmin = s.occupantUid in room.adminIds
+                            val seatedProf = allProfiles.firstOrNull { it.userId == s.occupantUid }
+                                ?: participants.firstOrNull { it.uid == s.occupantUid }?.let { p ->
+                                    UserPublicProfile(
+                                        userId = p.uid,
+                                        partyId = p.partyId,
+                                        nickname = p.displayName,
+                                        avatarKey = p.avatarKey,
+                                        countryFlag = p.countryFlag,
+                                        vipLevel = p.vipLevel
+                                    )
+                                }
+                                ?: UserPublicProfile(userId = s.occupantUid, nickname = s.occupantName, avatarKey = s.occupantAvatarKey)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = GlassSurface.copy(alpha = 0.6f),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectUser(seatedProf) }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(10.dp),
@@ -608,8 +629,10 @@ fun RoomUserActionSheet(
     targetSeat: RoomSeat?,
     isSelf: Boolean,
     isOwnerViewer: Boolean,
+    isViewerSuperAdmin: Boolean = false,
     isHostOrAdmin: Boolean,
     isTargetRoomAdmin: Boolean,
+    isTargetSuperAdmin: Boolean = false,
     isTargetCoHost: Boolean = false,
     isTargetOwner: Boolean = false,
     onDismiss: () -> Unit,
@@ -627,11 +650,23 @@ fun RoomUserActionSheet(
     onKickAndBlock: () -> Unit,
     onReport: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = RoyalVelvet) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val hasAdminCrown = isTargetOwner || isTargetSuperAdmin || isTargetRoomAdmin
+    val canKickOrRemove = (isOwnerViewer || isViewerSuperAdmin || isHostOrAdmin) && !isSelf && !isTargetOwner
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = RoyalVelvet
+    ) {
         SafeImeCleanup()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -640,40 +675,111 @@ fun RoomUserActionSheet(
                 IconButton(onClick = onReport) {
                     Icon(Icons.Filled.Flag, contentDescription = "Report user", tint = GoldPrimary)
                 }
+                IconButton(onClick = onDismiss, modifier = Modifier.testTag("user_sheet_close_button")) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close profile card", tint = TextPrimary)
+                }
             }
             FramedAvatar(
                 avatarUri = target.avatarUri,
                 avatarKey = target.avatarKey,
-                frameId = target.equippedFrameId,
+                frameId = "frame_royal_gold",
                 vipLevel = target.vipLevel,
-                size = 70.dp,
+                size = 72.dp,
                 modifierClickable(onViewFullProfile)
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.clickable { onViewFullProfile() }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onViewFullProfile() }
             ) {
-                if (isTargetRoomAdmin) {
+                if (hasAdminCrown) {
                     RoomAdminShieldBadge(
                         size = 20.dp,
-                        modifier = Modifier.testTag("popup_admin_badge_${target.userId}")
+                        modifier = Modifier
+                            .padding(end = 5.dp)
+                            .testTag("popup_admin_badge_${target.userId}")
                     )
                 }
                 Text(
-                    text = target.nickname,
+                    text = "${target.nickname} ${target.countryFlag}".trim(),
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("user_sheet_nickname")
                 )
+                if (target.premiumActive) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = GoldPrimary.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, GoldPrimary),
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .testTag("profile_card_premium_badge")
+                    ) {
+                        Text(
+                            text = "★ PREMIUM",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldBright,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(target.countryFlag, style = MaterialTheme.typography.titleMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 VipBadgeChip(target.vipLevel)
-                Text("ID ${target.partyId}", style = MaterialTheme.typography.labelLarge, color = GoldBright)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.clickable {
+                        clipboard.setText(AnnotatedString(target.partyId))
+                        Toast.makeText(context, "Copied ID ${target.partyId}", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("ID ${target.partyId}", style = MaterialTheme.typography.labelMedium, color = GoldBright)
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy ID", tint = GoldBright, modifier = Modifier.size(13.dp))
+                }
+            }
+            if (target.onlineStatus == "online") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(EmeraldLive)
+                    )
+                    Text("Online", style = MaterialTheme.typography.labelSmall, color = EmeraldLive, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${target.giftReceivedScore}", color = GoldBright, fontWeight = FontWeight.Bold)
+                    Text("Gifts", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${target.followersCount}", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("Fans", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${target.followingCount}", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("Following", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                }
             }
             val voiceRoleBadge = when {
-                isTargetOwner -> "Host"
+                isTargetOwner -> "Room Owner"
+                isTargetSuperAdmin -> "Super Admin"
                 isTargetRoomAdmin -> "Room Admin"
                 isTargetCoHost -> "Co-Host"
                 targetSeat != null -> "Speaker • Seat #${targetSeat.seatNumber}"
@@ -823,34 +929,43 @@ fun RoomUserActionSheet(
                                     Text("Leave Seat")
                                 }
                             }
-                            if (isHostOrAdmin) {
+                            if (canKickOrRemove) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
                                         onClick = { onToggleLockSeat(targetSeat) },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).testTag("user_sheet_lock_seat_button")
                                     ) {
                                         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(if (targetSeat.locked) "Unlock" else "Lock Seat")
                                     }
-                                    if (!isSelf) {
-                                        Button(
-                                            onClick = onKickAndBlock,
-                                            colors = ButtonDefaults.buttonColors(containerColor = MagentaGlow),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Kick out")
-                                        }
+                                    Button(
+                                        onClick = onKickAndBlock,
+                                        colors = ButtonDefaults.buttonColors(containerColor = MagentaGlow),
+                                        modifier = Modifier.weight(1f).testTag("user_sheet_kick_button")
+                                    ) {
+                                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Kick")
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+            if (canKickOrRemove && targetSeat == null) {
+                Button(
+                    onClick = onKickAndBlock,
+                    colors = ButtonDefaults.buttonColors(containerColor = MagentaGlow),
+                    modifier = Modifier.fillMaxWidth().testTag("user_sheet_kick_button")
+                ) {
+                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Kick from Room", fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -996,16 +1111,7 @@ fun RoomInfoAndManageDialog(
                         modifier = Modifier.fillMaxWidth().testTag("room_info_title_input"),
                         colors = partyFieldColors()
                     )
-                    Text("Seat Capacity", style = MaterialTheme.typography.labelLarge, color = GoldBright)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf(8, 16, 32, 40).forEach { count ->
-                            FilterChip(
-                                selected = seatCapacity == count,
-                                onClick = { seatCapacity = count },
-                                label = { Text("$count") }
-                            )
-                        }
-                    }
+                    Text("Seat Configuration: 40 Seats (Seat 0 Owner + Seats 1–39)", style = MaterialTheme.typography.labelMedium, color = GoldBright)
                     Text("Background Theme", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf("royal_castle" to "Castle", "neon_lounge" to "Lounge", "starlight" to "Starlight")) { (k, label) ->
@@ -1339,6 +1445,731 @@ fun RoomGamesDialog(
                         Icon(Icons.Filled.Casino, contentDescription = null, tint = GoldBright, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("$name (+$pts pts)", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = GoldPrimary) }
+        }
+    )
+}
+
+@Composable
+fun RoomInfoReadOnlyDialog(
+    room: VoiceRoom,
+    onlineCount: Int,
+    allProfiles: List<UserPublicProfile>,
+    isOwner: Boolean,
+    canEditSettings: Boolean,
+    mySeat: RoomSeat?,
+    onInspectOwner: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLeaveSeat: () -> Unit,
+    onCloseRoom: () -> Unit,
+    onLeaveRoom: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ownerProfile = remember(room, allProfiles) {
+        allProfiles.firstOrNull { it.userId == room.ownerId }
+    }
+    val ownerPartyId = ownerProfile?.partyId?.ifBlank { room.ownerId } ?: room.ownerId
+    val createdMillis = room.createdAtMillis.takeIf { it > 0L } ?: (room.createdAt?.seconds?.times(1000L) ?: 0L)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalVelvet,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("room_info_dialog")
+            ) {
+                FramedAvatar(room.roomAvatarUri, room.ownerAvatarKey, "frame_royal_gold", room.roomLevel, size = 40.dp)
+                Column {
+                    Text("Room Information", color = GoldPrimary, fontWeight = FontWeight.Bold)
+                    Text("${room.countryFlag} ${room.countryName} • ${room.category}", style = MaterialTheme.typography.labelSmall, color = CyanDiamond)
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(shape = RoundedCornerShape(14.dp), color = GlassSurface, border = BorderStroke(1.dp, GlassBorder)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InfoLineRow("Room Name", room.title.ifBlank { "Party Stay" })
+                        InfoLineRow("Room ID", room.roomCode.ifBlank { room.id })
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onInspectOwner() }
+                                .padding(vertical = 2.dp)
+                                .testTag("room_info_owner_button"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Room Owner", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            Text(
+                                text = "${room.ownerName} (ID: $ownerPartyId)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        InfoLineRow("Room Level", "Lv ${room.roomLevel} • Heat ${formatRoomHeat(room.heatScore)}")
+                        InfoLineRow("Online Users", "$onlineCount Online")
+                        InfoLineRow("Total Seats", "40 Seats (Seat 0 + Seats 1–39)")
+                        InfoLineRow("Visibility", if (room.discoverable) "Public" else "Private")
+                        InfoLineRow("Created", formatRoomTimestamp(createdMillis))
+                    }
+                }
+
+                Surface(shape = RoundedCornerShape(14.dp), color = GlassSurface, border = BorderStroke(1.dp, CyanDiamond.copy(alpha = 0.45f))) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Room Announcement", style = MaterialTheme.typography.labelMedium, color = CyanDiamond, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = room.announcement.ifBlank { VoiceRoom.DEFAULT_ANNOUNCEMENT },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                if (canEditSettings) {
+                    OutlinedButton(
+                        onClick = onOpenSettings,
+                        border = BorderStroke(1.dp, GoldPrimary),
+                        modifier = Modifier.fillMaxWidth().testTag("room_info_open_settings_button")
+                    ) {
+                        Text("Open Room Settings", color = GoldBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (mySeat != null) {
+                    OutlinedButton(onClick = onLeaveSeat, modifier = Modifier.fillMaxWidth()) {
+                        Text("Leave Seat #${mySeat.seatNumber}", color = MagentaGlow)
+                    }
+                }
+                if (isOwner) {
+                    Button(
+                        onClick = onCloseRoom,
+                        colors = ButtonDefaults.buttonColors(containerColor = MagentaGlow),
+                        modifier = Modifier.fillMaxWidth().testTag("room_info_close_room_button")
+                    ) { Text("Close Room", fontWeight = FontWeight.Bold) }
+                } else {
+                    OutlinedButton(onClick = onLeaveRoom, modifier = Modifier.fillMaxWidth()) {
+                        Text("Leave Room", color = MagentaGlow)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = GoldPrimary) }
+        }
+    )
+}
+
+@Composable
+private fun InfoLineRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+fun RoomSettingsDialog(
+    room: VoiceRoom,
+    canEdit: Boolean,
+    onSaveSettings: (
+        title: String,
+        announcement: String,
+        dpUri: String,
+        coverUri: String,
+        bgTheme: String,
+        password: String,
+        adminCanEditInfo: Boolean,
+        discoverable: Boolean
+    ) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf(room.title) }
+    var dpUri by remember { mutableStateOf(room.roomAvatarUri) }
+    var coverUri by remember { mutableStateOf(room.roomCoverUri) }
+    var bg by remember { mutableStateOf(room.backgroundTheme) }
+    var pass by remember { mutableStateOf(room.roomPassword) }
+    var allowAdminEdit by remember { mutableStateOf(room.adminCanEditInfo) }
+    var discoverable by remember { mutableStateOf(room.discoverable) }
+
+    val dpLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) dpUri = uri.toString()
+    }
+    val coverLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) coverUri = uri.toString()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalVelvet,
+        title = {
+            Column(modifier = Modifier.testTag("room_settings_dialog")) {
+                Text("Room Settings", color = GoldPrimary, fontWeight = FontWeight.Bold)
+                if (!canEdit) {
+                    Text(
+                        "View-only: Only Room Owner or authorized Admins can update settings.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+        },
+        text = {
+            SafeImeCleanup()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { if (canEdit) title = it.take(80) },
+                    enabled = canEdit,
+                    label = { Text("Room Name") },
+                    singleLine = true,
+                    colors = partyFieldColors(),
+                    modifier = Modifier.fillMaxWidth().testTag("room_settings_title_input")
+                )
+
+                Text("Background Theme", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("royal_castle" to "Castle", "neon_lounge" to "Lounge", "starlight" to "Starlight")) { (k, label) ->
+                        FilterChip(
+                            selected = bg == k,
+                            enabled = canEdit,
+                            onClick = { bg = k; coverUri = "" },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("room_settings_theme_$k")
+                        )
+                    }
+                }
+
+                if (canEdit) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { dpLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Room DP", style = MaterialTheme.typography.labelSmall)
+                        }
+                        OutlinedButton(
+                            onClick = { coverLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cover Photo", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Public Room Visibility", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        Text(if (discoverable) "Visible in Home Discovery" else "Private / Hidden from Home", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
+                    Switch(
+                        checked = discoverable,
+                        enabled = canEdit,
+                        onCheckedChange = { discoverable = it },
+                        modifier = Modifier.testTag("room_settings_visibility_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Allow Room Admins to edit info", style = MaterialTheme.typography.labelMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = allowAdminEdit,
+                        enabled = canEdit,
+                        onCheckedChange = { allowAdminEdit = it },
+                        modifier = Modifier.testTag("room_settings_admin_edit_switch")
+                    )
+                }
+
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { if (canEdit) pass = it.take(20) },
+                    enabled = canEdit,
+                    label = { Text("Room Password (blank = unlocked)") },
+                    singleLine = true,
+                    colors = partyFieldColors(),
+                    modifier = Modifier.fillMaxWidth().testTag("room_settings_password_input")
+                )
+            }
+        },
+        confirmButton = {
+            if (canEdit) {
+                Button(
+                    onClick = {
+                        onSaveSettings(title, room.announcement, dpUri, coverUri, bg, pass, allowAdminEdit, discoverable)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = DeepNavyBg),
+                    modifier = Modifier.testTag("room_settings_save_button")
+                ) { Text("Save", fontWeight = FontWeight.Bold) }
+            } else {
+                TextButton(onClick = onDismiss) { Text("OK", color = GoldPrimary) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
+        }
+    )
+}
+
+@Composable
+fun RoomSeatManagementDialog(
+    seats: List<RoomSeat>,
+    allProfiles: List<UserPublicProfile>,
+    canManage: Boolean,
+    onToggleLock: (seatId: String, currentlyLocked: Boolean) -> Unit,
+    onRemoveOccupant: (seatId: String) -> Unit,
+    onInspectUserById: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var filter by remember { mutableStateOf("ALL") }
+    val profileByUid = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+    val occupiedCount = remember(seats) { seats.count { it.occupantUid.isNotBlank() } }
+    val emptyCount = remember(seats) { seats.count { it.occupantUid.isBlank() } }
+    val filteredSeats = remember(seats, filter) {
+        when (filter) {
+            "OCCUPIED" -> seats.filter { it.occupantUid.isNotBlank() }
+            "EMPTY" -> seats.filter { it.occupantUid.isBlank() }
+            else -> seats
+        }.sortedBy { it.seatNumber }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalVelvet,
+        title = {
+            Column(modifier = Modifier.testTag("seat_management_dialog")) {
+                Text("Seat Management (40 Seats)", color = GoldPrimary, fontWeight = FontWeight.Bold)
+                if (!canManage) {
+                    Text(
+                        "View-only: Only room staff can lock or clear seats.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilterChip(
+                        selected = filter == "ALL",
+                        onClick = { filter = "ALL" },
+                        label = { Text("All (${seats.size})") },
+                        modifier = Modifier.testTag("seat_filter_all")
+                    )
+                    FilterChip(
+                        selected = filter == "OCCUPIED",
+                        onClick = { filter = "OCCUPIED" },
+                        label = { Text("Occupied ($occupiedCount)") },
+                        modifier = Modifier.testTag("seat_filter_occupied")
+                    )
+                    FilterChip(
+                        selected = filter == "EMPTY",
+                        onClick = { filter = "EMPTY" },
+                        label = { Text("Empty ($emptyCount)") },
+                        modifier = Modifier.testTag("seat_filter_empty")
+                    )
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(filteredSeats, key = { it.seatNumber }) { seat ->
+                        val isOccupied = seat.occupantUid.isNotBlank()
+                        val occProf = profileByUid[seat.occupantUid]
+                        val seatId = seat.id.ifBlank { "seat_${seat.seatNumber}" }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = GlassSurface,
+                            border = BorderStroke(1.dp, if (seat.locked) GoldPrimary.copy(alpha = 0.65f) else GlassBorder),
+                            modifier = Modifier.fillMaxWidth().testTag("seat_mgmt_row_${seat.seatNumber}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = isOccupied) { onInspectUserById(seat.occupantUid) }
+                                        .testTag("seat_mgmt_user_${seat.seatNumber}")
+                                ) {
+                                    Surface(shape = CircleShape, color = if (seat.seatNumber == 0) GoldPrimary else RoyalPurple) {
+                                        Text(
+                                            text = "#${seat.seatNumber}",
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (seat.seatNumber == 0) DeepNavyBg else TextPrimary,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = if (isOccupied) (occProf?.nickname ?: seat.occupantName) else if (seat.locked) "Locked Empty Seat" else "Empty Seat",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isOccupied) TextPrimary else TextSecondary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (isOccupied) {
+                                            Text(
+                                                text = "ID: ${occProf?.partyId ?: seat.occupantUid}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = GoldBright
+                                            )
+                                        }
+                                    }
+                                }
+                                if (canManage) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = { onToggleLock(seatId, seat.locked) },
+                                            modifier = Modifier.testTag("seat_mgmt_lock_${seat.seatNumber}")
+                                        ) {
+                                            Text(
+                                                text = if (seat.locked) "Unlock" else "Lock",
+                                                color = if (seat.locked) EmeraldLive else GoldBright,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        if (isOccupied) {
+                                            TextButton(
+                                                onClick = { onRemoveOccupant(seatId) },
+                                                modifier = Modifier.testTag("seat_mgmt_remove_${seat.seatNumber}")
+                                            ) {
+                                                Text(
+                                                    text = "Remove",
+                                                    color = MagentaGlow,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = GoldPrimary) }
+        }
+    )
+}
+
+@Composable
+fun RoomReportDialog(
+    room: VoiceRoom,
+    onSubmitReport: (reason: String, details: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedReason by remember { mutableStateOf("Harassment") }
+    var details by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalVelvet,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("room_report_dialog")
+            ) {
+                Icon(Icons.Filled.Flag, contentDescription = null, tint = MagentaGlow)
+                Text("Report Room", color = GoldPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            SafeImeCleanup()
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Reporting \"${room.title}\" (ID: ${room.roomCode.ifBlank { room.id }})", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                if (submitted) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = EmeraldLive.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, EmeraldLive),
+                        modifier = Modifier.fillMaxWidth().testTag("room_report_confirmation")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = EmeraldLive)
+                            Text(
+                                "Report submitted! Thank you for helping keep Party Stay safe.",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                } else {
+                    Text("Select a reason:", color = TextPrimary, style = MaterialTheme.typography.labelLarge)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf("Harassment", "Spam", "Audio Abuse", "Inappropriate Content", "Scam")) { reason ->
+                            FilterChip(
+                                selected = selectedReason == reason,
+                                onClick = { selectedReason = reason },
+                                label = { Text(reason) },
+                                modifier = Modifier.testTag("room_report_reason_$reason")
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = details,
+                        onValueChange = { details = it.take(300) },
+                        label = { Text("Describe the issue (optional)") },
+                        maxLines = 3,
+                        colors = partyFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("room_report_details_input")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (submitted) {
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = DeepNavyBg),
+                    modifier = Modifier.testTag("room_report_done_button")
+                ) { Text("Done", fontWeight = FontWeight.Bold) }
+            } else {
+                Button(
+                    onClick = {
+                        onSubmitReport(selectedReason, details.trim())
+                        submitted = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MagentaGlow),
+                    modifier = Modifier.testTag("room_report_submit_button")
+                ) { Text("Submit Report", fontWeight = FontWeight.Bold) }
+            }
+        },
+        dismissButton = {
+            if (!submitted) {
+                TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
+            }
+        }
+    )
+}
+
+@Composable
+fun RoomKickManagementDialog(
+    bans: List<RoomBan>,
+    kickLogs: List<RoomKickLog>,
+    allProfiles: List<UserPublicProfile>,
+    canUnkick: Boolean,
+    onUnkickUser: (String) -> Unit,
+    onInspectUserById: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val profileByUid = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+
+    val records = remember(bans, kickLogs) {
+        val byUid = linkedMapOf<String, RoomBan>()
+        bans.forEach { ban ->
+            if (ban.userId.isNotBlank()) byUid[ban.userId] = ban
+        }
+        kickLogs.forEach { log ->
+            if (log.targetUid.isNotBlank() && log.targetUid !in byUid) {
+                byUid[log.targetUid] = RoomBan(
+                    id = log.targetUid,
+                    roomId = log.roomId,
+                    userId = log.targetUid,
+                    targetName = log.targetName,
+                    targetPartyId = log.targetPartyId,
+                    targetAvatarKey = log.targetAvatarKey,
+                    targetAvatarUri = log.targetAvatarUri,
+                    kickedByUid = log.actorUid,
+                    kickedByName = log.actorName,
+                    kickedByPartyId = log.actorPartyId,
+                    kickedByRole = log.actorRole,
+                    reason = log.reason,
+                    status = log.status.ifBlank { "ACTIVE" },
+                    kickedAtMillis = log.createdAtMillis,
+                    unbannedByUid = log.unbannedByUid,
+                    unbannedByName = log.unbannedByName,
+                    unbannedAtMillis = log.unbannedAtMillis
+                )
+            }
+        }
+        byUid.values.sortedWith(
+            compareByDescending<RoomBan> { it.status.equals("ACTIVE", ignoreCase = true) }
+                .thenByDescending { it.kickedAtMillis }
+        )
+    }
+
+    val filtered = remember(records, searchQuery, profileByUid) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isBlank()) records
+        else records.filter { r ->
+            val p = profileByUid[r.userId]
+            r.userId.lowercase().contains(q) ||
+                r.targetPartyId.lowercase().contains(q) ||
+                (p?.partyId?.lowercase()?.contains(q) == true) ||
+                r.targetName.lowercase().contains(q) ||
+                (p?.nickname?.lowercase()?.contains(q) == true)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalVelvet,
+        title = {
+            Column(modifier = Modifier.testTag("kick_management_dialog")) {
+                Text("Room Kick Management", color = GoldPrimary, fontWeight = FontWeight.Bold)
+                Text(
+                    "Kicked users remain banned from this room until unbanned by room staff.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+            }
+        },
+        text = {
+            SafeImeCleanup()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text("Search by User ID or username") },
+                    singleLine = true,
+                    colors = partyFieldColors(),
+                    modifier = Modifier.fillMaxWidth().testTag("kick_mgmt_search_input")
+                )
+                if (filtered.isEmpty()) {
+                    Text(
+                        text = if (records.isEmpty()) "No kicked users in this room." else "No kicked users match \"$searchQuery\".",
+                        color = TextSecondary,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 340.dp).testTag("kick_mgmt_list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filtered, key = { it.userId }) { entry ->
+                            val targetProf = profileByUid[entry.userId]
+                            val isActive = entry.status.equals("ACTIVE", ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = GlassSurface,
+                                border = BorderStroke(1.dp, if (isActive) MagentaGlow.copy(alpha = 0.6f) else GlassBorder),
+                                modifier = Modifier.fillMaxWidth().testTag("kick_mgmt_row_${entry.userId}")
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(modifier = Modifier.clickable { onInspectUserById(entry.userId) }) {
+                                            FramedAvatar(
+                                                avatarUri = targetProf?.avatarUri?.ifBlank { entry.targetAvatarUri } ?: entry.targetAvatarUri,
+                                                avatarKey = targetProf?.avatarKey?.ifBlank { entry.targetAvatarKey } ?: entry.targetAvatarKey,
+                                                frameId = targetProf?.equippedFrameId.orEmpty(),
+                                                vipLevel = targetProf?.vipLevel ?: 0,
+                                                size = 36.dp
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = entry.targetName.ifBlank { targetProf?.nickname ?: entry.userId },
+                                                color = TextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.clickable { onInspectUserById(entry.userId) }
+                                            )
+                                            Text(
+                                                text = "ID: ${entry.targetPartyId.ifBlank { targetProf?.partyId ?: entry.userId }}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = GoldBright,
+                                                modifier = Modifier
+                                                    .clickable { onInspectUserById(entry.userId) }
+                                                    .testTag("kick_mgmt_user_${entry.userId}")
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (isActive) MagentaGlow.copy(alpha = 0.22f) else EmeraldLive.copy(alpha = 0.2f),
+                                            border = BorderStroke(1.dp, if (isActive) MagentaGlow else EmeraldLive),
+                                            modifier = Modifier.testTag("kick_mgmt_status_${entry.userId}")
+                                        ) {
+                                            Text(
+                                                text = entry.status.uppercase(),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isActive) MagentaGlow else EmeraldLive,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = "Kicked by ${entry.kickedByName.ifBlank { "Admin" }} (${entry.kickedByRole.ifBlank { "Staff" }})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyanDiamond,
+                                        modifier = Modifier
+                                            .clickable(enabled = entry.kickedByUid.isNotBlank()) { onInspectUserById(entry.kickedByUid) }
+                                            .testTag("kick_mgmt_admin_${entry.userId}")
+                                    )
+                                    Text("Reason: ${entry.reason}", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                    Text("Date: ${formatRoomTimestamp(entry.kickedAtMillis)}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                    if (isActive && canUnkick) {
+                                        Button(
+                                            onClick = { onUnkickUser(entry.userId) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldLive, contentColor = DeepNavyBg),
+                                            modifier = Modifier.fillMaxWidth().testTag("kick_mgmt_unkick_${entry.userId}")
+                                        ) {
+                                            Text("Unkick User", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

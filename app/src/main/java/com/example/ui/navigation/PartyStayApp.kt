@@ -79,6 +79,7 @@ import com.example.data.demo.DemoPartyRepository
 import com.example.data.model.PartyStayCatalogDefaults
 import com.example.data.model.UserAccount
 import com.example.data.model.UserPublicProfile
+import com.example.data.repository.AgencyFirestoreRepository
 import com.example.data.repository.PartyRoomRepository
 import com.example.data.repository.WalletAndHubRepository
 import com.example.ui.components.PartyStayBackdrop
@@ -97,6 +98,7 @@ import com.example.ui.screens.SocialHubScreen
 import com.example.ui.screens.StoreAndVehicleScreen
 import com.example.ui.screens.VoiceRoomScreen
 import com.example.ui.screens.WalletScreen
+import com.example.ui.screens.agency.AgencyDashboardScreen
 import com.example.ui.screens.partyFieldColors
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -145,6 +147,7 @@ object Routes {
     const val USER_PROFILE = "user_profile"
     const val SETTINGS = "settings"
     const val ADMIN = "admin"
+    const val AGENCY_DASHBOARD = "agency_dashboard"
 }
 
 private data class TopTabItem(
@@ -190,7 +193,8 @@ fun PartyStayApp(
                                 roomRepository = if (isDemo) null else PartyRoomRepository(appContext),
                                 hubRepository = if (isDemo) null else WalletAndHubRepository(appContext),
                                 audioEngine = AudioVoiceEngine(appContext),
-                                agoraVoiceController = AgoraRtcVoiceController(appContext)
+                                agoraVoiceController = AgoraRtcVoiceController(appContext),
+                                agencyRepository = if (isDemo) null else AgencyFirestoreRepository(appContext)
                             )
                         }
                     }
@@ -255,14 +259,32 @@ private fun PartyStayShell(
     val activeFamilyMembers by viewModel.activeFamilyMembers.collectAsStateWithLifecycle()
     val agencies by viewModel.agencies.collectAsStateWithLifecycle()
     val activeAgencyHosts by viewModel.activeAgencyHosts.collectAsStateWithLifecycle()
+    val allAgencyHosts by viewModel.allAgencyHosts.collectAsStateWithLifecycle()
+    val agencyInvitations by viewModel.agencyInvitations.collectAsStateWithLifecycle()
+    val myAgencyInvitations by viewModel.myAgencyInvitations.collectAsStateWithLifecycle()
+    val agencyHostRequests by viewModel.agencyHostRequests.collectAsStateWithLifecycle()
+    val agencyWithdrawals by viewModel.agencyWithdrawals.collectAsStateWithLifecycle()
+    val allAgencyWithdrawalsAdmin by viewModel.allAgencyWithdrawalsAdmin.collectAsStateWithLifecycle()
+    val agencyEarnings by viewModel.agencyEarnings.collectAsStateWithLifecycle()
+    val agencyTransfers by viewModel.agencyTransfers.collectAsStateWithLifecycle()
+    val allAgencyTransfersAdmin by viewModel.allAgencyTransfersAdmin.collectAsStateWithLifecycle()
+    val agencyRemovals by viewModel.agencyRemovals.collectAsStateWithLifecycle()
+    val agencyNotices by viewModel.agencyNotices.collectAsStateWithLifecycle()
+    val commissionBreakdown by viewModel.commissionBreakdown.collectAsStateWithLifecycle()
+    val agencyCandidateState by viewModel.agencyCandidateState.collectAsStateWithLifecycle()
     val chats by viewModel.chats.collectAsStateWithLifecycle()
     val activeChatMessages by viewModel.activeChatMessages.collectAsStateWithLifecycle()
     val friendRequests by viewModel.friendRequests.collectAsStateWithLifecycle()
+    val activeRoomId by viewModel.activeRoomId.collectAsStateWithLifecycle()
     val activeRoom by viewModel.activeRoom.collectAsStateWithLifecycle()
     val isRoomMinimized by viewModel.isRoomMinimized.collectAsStateWithLifecycle()
     val activeRoomSeats by viewModel.activeRoomSeats.collectAsStateWithLifecycle()
     val activeRoomMessages by viewModel.activeRoomMessages.collectAsStateWithLifecycle()
     val activeRoomParticipants by viewModel.activeRoomParticipants.collectAsStateWithLifecycle()
+    val activeRoomAnnouncements by viewModel.activeRoomAnnouncements.collectAsStateWithLifecycle()
+    val activeRoomKickLogs by viewModel.activeRoomKickLogs.collectAsStateWithLifecycle()
+    val activeRoomBans by viewModel.activeRoomBans.collectAsStateWithLifecycle()
+    val inspectedProfileLookupState by viewModel.inspectedProfileLookupState.collectAsStateWithLifecycle()
     val latestGiftBurst by viewModel.latestGiftBurst.collectAsStateWithLifecycle()
     val latestEntranceEvent by viewModel.latestEntranceEvent.collectAsStateWithLifecycle()
     val agoraVoiceState by viewModel.agoraVoiceState.collectAsStateWithLifecycle()
@@ -591,6 +613,9 @@ private fun PartyStayShell(
                                 onOpenAgencyHub = {
                                     hubInitialSection = 0
                                     navigateTab(Routes.HUB)
+                                },
+                                onOpenAgencyDashboard = {
+                                    navController.navigate(Routes.AGENCY_DASHBOARD) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -615,6 +640,9 @@ private fun PartyStayShell(
                                     inspectedProfile = target
                                     viewModel.recordVisit(target.userId)
                                     navController.navigate(Routes.USER_PROFILE)
+                                },
+                                onOpenAgencyDashboard = {
+                                    navController.navigate(Routes.AGENCY_DASHBOARD) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -709,8 +737,7 @@ private fun PartyStayShell(
                                 onOpenWallet = { navController.navigate(Routes.WALLET) { launchSingleTop = true } },
                                 onOpenStore = { navController.navigate(Routes.STORE) },
                                 onOpenAgency = {
-                                    hubInitialSection = 0
-                                    navigateTab(Routes.HUB)
+                                    navController.navigate(Routes.AGENCY_DASHBOARD) { launchSingleTop = true }
                                 },
                                 onOpenFamily = {
                                     hubInitialSection = 1
@@ -805,8 +832,10 @@ private fun PartyStayShell(
                         composable(Routes.VOICE_ROOM) {
                             val room = activeRoom
                             if (room == null) {
-                                LaunchedEffect(Unit) {
-                                    navController.popBackStack(Routes.VOICE_ROOM, inclusive = true)
+                                LaunchedEffect(activeRoomId) {
+                                    if (activeRoomId == null) {
+                                        navController.popBackStack(Routes.VOICE_ROOM, inclusive = true)
+                                    }
                                 }
                                 PartyStayBackdrop {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -826,6 +855,10 @@ private fun PartyStayShell(
                                     inventory = inventory,
                                     latestGiftBurst = latestGiftBurst,
                                     latestEntranceEvent = latestEntranceEvent,
+                                    announcements = activeRoomAnnouncements,
+                                    kickLogs = activeRoomKickLogs,
+                                    bans = activeRoomBans,
+                                    inspectedProfileLookupState = inspectedProfileLookupState,
                                     isSystemAdmin = isAdmin,
                                     audioEngine = viewModel.audioEngine,
                                     agoraVoiceState = agoraVoiceState,
@@ -853,8 +886,15 @@ private fun PartyStayShell(
                                     onToggleLock = { seatId, locked -> viewModel.toggleSeatLock(seatId, locked) },
                                     onInviteToSeat = { seatId, targetUser -> viewModel.inviteToSeat(seatId, targetUser) },
                                     onBlockUser = { uid -> viewModel.blockUserInRoom(uid) },
+                                    onKickUserWithReason = { uid, reason -> viewModel.kickUserWithReason(uid, reason) },
+                                    onUnkickUser = { uid -> viewModel.unkickUser(uid) },
                                     onSetRoomAdmin = { targetUid, assign -> viewModel.setRoomAdmin(targetUid, assign) },
+                                    onSetRoomSuperAdmin = { targetUid, assign -> viewModel.setRoomSuperAdmin(targetUid, assign) },
+                                    onSetRoomModerator = { targetUid, assign -> viewModel.setRoomModerator(targetUid, assign) },
                                     onSetRoomCoHost = { targetUid, assign -> viewModel.setRoomCoHost(targetUid, assign) },
+                                    onSaveRoomAnnouncement = { existingId, msg -> viewModel.saveRoomAnnouncement(existingId, msg) },
+                                    onDeleteRoomAnnouncement = { id -> viewModel.deleteRoomAnnouncement(id) },
+                                    onClearRoomKickLogs = { viewModel.clearRoomKickLogs() },
                                     onUpdateRoomFullInfo = { title, ann, dpUri, coverUri, bgTheme, seatCount, pass, adminCanEdit ->
                                         viewModel.updateRoomFullInfo(
                                             title = title,
@@ -865,6 +905,19 @@ private fun PartyStayShell(
                                             seatCount = seatCount,
                                             password = pass,
                                             adminCanEditInfo = adminCanEdit
+                                        )
+                                    },
+                                    onUpdateRoomSettings = { title, ann, dpUri, coverUri, bgTheme, pass, adminCanEdit, discoverable ->
+                                        viewModel.updateRoomFullInfo(
+                                            title = title,
+                                            announcement = ann,
+                                            roomAvatarUri = dpUri,
+                                            roomCoverUri = coverUri,
+                                            backgroundTheme = bgTheme,
+                                            seatCount = 40,
+                                            password = pass,
+                                            adminCanEditInfo = adminCanEdit,
+                                            discoverable = discoverable
                                         )
                                     },
                                     onSendMessage = { viewModel.sendRoomMessage(it) },
@@ -883,6 +936,13 @@ private fun PartyStayShell(
                                         inspectedProfile = targetUser
                                         viewModel.recordVisit(targetUser.userId)
                                         navController.navigate(Routes.USER_PROFILE)
+                                    },
+                                    onLookupProfileById = { id, onResolved ->
+                                        viewModel.lookupProfileByIdOrPartyId(id, onResolved)
+                                    },
+                                    onClearProfileLookup = { viewModel.clearInspectedProfileLookup() },
+                                    onSubmitRoomReport = { reason, details ->
+                                        viewModel.submitReport(room.ownerId, room.id, reason, details)
                                     },
                                     onReportUser = { targetUid, roomId ->
                                         reportTarget = targetUid to roomId
@@ -904,6 +964,8 @@ private fun PartyStayShell(
                                 diamondAuditLogs = diamondAuditLogs,
                                 offlineSellers = adminOfflineSellers,
                                 agencies = agencies,
+                                agencyWithdrawals = allAgencyWithdrawalsAdmin,
+                                agencyTransfers = allAgencyTransfersAdmin,
                                 families = families,
                                 catalog = catalog,
                                 reports = adminReports,
@@ -913,6 +975,7 @@ private fun PartyStayShell(
                                 onUpdateUser = { uid, role, banned, coinsDelta, diamondsDelta ->
                                     viewModel.adminUpdateUser(uid, role, banned, coinsDelta, diamondsDelta)
                                 },
+                                onSetUserPremium = { uid, active -> viewModel.adminSetUserPremium(uid, active) },
                                 onProcessWalletRequest = { req, approve ->
                                     viewModel.adminProcessWalletRequest(req, approve)
                                 },
@@ -931,11 +994,56 @@ private fun PartyStayShell(
                                 onSaveOfflineSeller = { seller -> viewModel.adminSaveOfflineSeller(seller) },
                                 onDeleteOfflineSeller = { sellerId -> viewModel.adminDeleteOfflineSeller(sellerId) },
                                 onVerifyAgency = { id, verified -> viewModel.adminVerifyAgency(id, verified) },
+                                onReviewAgencyWithdrawal = { req, approve -> viewModel.reviewAgencyWithdrawal(req, approve) },
+                                onReviewAgencyTransfer = { tr, approve -> viewModel.reviewAgencyHostTransfer(tr, approve) },
                                 onHideFamily = { id -> viewModel.adminRemoveFamily(id) },
                                 onSaveCatalogItem = { item -> viewModel.adminSaveCatalogItem(item) },
                                 onSeedCatalog = { viewModel.adminSeedCatalog() },
                                 onResolveReport = { id, status, note -> viewModel.adminResolveReport(id, status, note) },
                                 onSaveConfig = { cfg -> viewModel.adminSaveConfig(cfg) }
+                            )
+                        }
+
+                        composable(Routes.AGENCY_DASHBOARD) {
+                            AgencyDashboardScreen(
+                                currentProfile = profile,
+                                allAgencies = agencies,
+                                activeAgencyHosts = allAgencyHosts,
+                                agencyInvitations = agencyInvitations,
+                                myInvitations = myAgencyInvitations,
+                                hostRequests = agencyHostRequests,
+                                withdrawals = agencyWithdrawals,
+                                earnings = agencyEarnings,
+                                transfers = agencyTransfers,
+                                removals = agencyRemovals,
+                                notices = agencyNotices,
+                                commissionBreakdown = commissionBreakdown,
+                                candidateState = agencyCandidateState,
+                                appConfig = appConfig,
+                                onClose = { navController.popBackStack() },
+                                onOpenRankings = { navController.navigate(Routes.RANKING) },
+                                onSelectAgency = { viewModel.selectAgency(it) },
+                                onCreateAgency = { viewModel.createAgency(it) },
+                                onUpdateAgencyProfile = { agId, name, key, uri, contact ->
+                                    viewModel.updateAgencyProfile(agId, name, key, uri, contact)
+                                },
+                                onLookupCandidate = { pid -> viewModel.lookupAgencyHostCandidate(pid) },
+                                onSendInvitation = { ag, pid, note -> viewModel.sendAgencyInvitation(ag, pid, note) },
+                                onRespondInvitation = { invId, accept -> viewModel.respondToAgencyInvitation(invId, accept) },
+                                onAddHostDirectly = { ag, pid -> viewModel.addAgencyHostDirectly(ag, pid) },
+                                onSubmitJoinRequest = { ag, msg -> viewModel.submitHostJoinRequest(ag, msg) },
+                                onReviewHostRequest = { req, approve -> viewModel.reviewAgencyHostRequest(req, approve) },
+                                onSubmitOwnerWithdrawal = { ag, cents, method, dest, note ->
+                                    viewModel.submitAgencyOwnerWithdrawal(ag, cents, method, dest, note)
+                                },
+                                onRequestHostTransfer = { ag, host, dest, reason ->
+                                    viewModel.requestAgencyHostTransfer(ag, host, dest, reason)
+                                },
+                                onRemoveHost = { ag, host, reason -> viewModel.removeAgencyHost(ag, host, reason) },
+                                onSaveNotice = { ag, id, title, content, pinned ->
+                                    viewModel.saveAgencyNotice(ag, id, title, content, pinned)
+                                },
+                                onDeleteNotice = { agId, nId -> viewModel.deleteAgencyNotice(agId, nId) }
                             )
                         }
                     }

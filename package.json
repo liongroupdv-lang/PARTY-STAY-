@@ -1,0 +1,11 @@
+{
+  "name": "party-stay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Party Stay Android application and Agora RTC voice token backend.",
+  "scripts": {
+    "build": "npm --prefix backend/agora-token-server ci --progress=false && npm --prefix backend/agora-token-server run build",
+    "start": "npm --prefix backend/agora-token-server start",
+    "test": "npm --prefix backend/agora-token-server ci --progress=false && npm --prefix backend/agora-token-server test"
+  }
+}

@@ -49,6 +49,7 @@ data class UserPublicProfile(
     val wealthLevel: Int = 1,
     val charmLevel: Int = 1,
     val vipLevel: Int = 0,
+    val premiumActive: Boolean = false,
     val officialBadge: String = "",
     val agencyId: String = "",
     val agencyName: String = "",
@@ -102,13 +103,14 @@ data class InventoryItem(
 @IgnoreExtraProperties
 data class VoiceRoom(
     @DocumentId val id: String = "",
+    val roomCode: String = "",
     val ownerId: String = "",
     val ownerName: String = "",
     val ownerAvatarKey: String = "fox_gold",
     val roomAvatarUri: String = "",
     val roomCoverUri: String = "",
     val title: String = "",
-    val announcement: String = "Welcome everyone! Tap a mic seat to join the conversation.",
+    val announcement: String = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
     val category: String = "Party",
     val countryCode: String = "+880",
     val countryName: String = "Bangladesh",
@@ -116,37 +118,109 @@ data class VoiceRoom(
     val roomLevel: Int = 1,
     val heatScore: Long = 100L,
     val backgroundTheme: String = "royal_castle",
-    val seatCount: Int = 16,
+    val seatCount: Int = 40,
     val passwordProtected: Boolean = false,
     val roomPassword: String = "",
     val onlineCount: Int = 1,
     val active: Boolean = true,
     val discoverable: Boolean = true,
     val coHostIds: List<String> = emptyList(),
+    val superAdminIds: List<String> = emptyList(),
     val adminIds: List<String> = emptyList(),
+    val moderatorIds: List<String> = emptyList(),
     val adminCanEditInfo: Boolean = false,
+    val createdAtMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    companion object {
+        const val DEFAULT_ANNOUNCEMENT = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!"
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
 data class RoomSeat(
     @DocumentId val id: String = "",
     val roomId: String = "",
-    val seatNumber: Int = 1,
+    val seatNumber: Int = 0,
     val occupantUid: String = "",
     val occupantName: String = "",
     val occupantAvatarKey: String = "fox_gold",
+    val occupantAvatarUri: String = "",
     val occupantVipLevel: Int = 0,
+    val occupantIsPremium: Boolean = false,
     val occupantBadge: String = "",
     val occupantFrameId: String = "",
+    val occupantCountryFlag: String = "",
     val muted: Boolean = false,
     val locked: Boolean = false,
     val speaking: Boolean = false,
     val hostUid: String = "",
     val active: Boolean = true,
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomAnnouncement(
+    @DocumentId val id: String = "",
+    val roomId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "Owner",
+    val authorAvatarKey: String = "fox_gold",
+    val authorAvatarUri: String = "",
+    val message: String = "",
+    val pinned: Boolean = true,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomKickLog(
+    @DocumentId val id: String = "",
+    val roomId: String = "",
+    val actorUid: String = "",
+    val actorName: String = "",
+    val actorPartyId: String = "",
+    val actorAvatarKey: String = "fox_gold",
+    val actorAvatarUri: String = "",
+    val actorRole: String = "Admin",
+    val targetUid: String = "",
+    val targetName: String = "",
+    val targetPartyId: String = "",
+    val targetAvatarKey: String = "fox_gold",
+    val targetAvatarUri: String = "",
+    val reason: String = "Removed from voice room",
+    val status: String = "ACTIVE", // ACTIVE, INACTIVE
+    val unbannedByUid: String = "",
+    val unbannedByName: String = "",
+    val unbannedAtMillis: Long = 0L,
+    val createdAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomBan(
+    @DocumentId val id: String = "",
+    val roomId: String = "",
+    val userId: String = "",
+    val targetName: String = "",
+    val targetPartyId: String = "",
+    val targetAvatarKey: String = "fox_gold",
+    val targetAvatarUri: String = "",
+    val kickedByUid: String = "",
+    val kickedByName: String = "",
+    val kickedByPartyId: String = "",
+    val kickedByRole: String = "Admin",
+    val reason: String = "Removed from voice room",
+    val status: String = "ACTIVE", // ACTIVE, INACTIVE
+    val kickedAtMillis: Long = 0L,
+    val unbannedByUid: String = "",
+    val unbannedByName: String = "",
+    val unbannedAtMillis: Long = 0L
 )
 
 @Keep
@@ -261,12 +335,18 @@ data class Agency(
     val agencyCode: String = "",
     val countryFlag: String = "🇧🇩",
     val avatarKey: String = "neon_lounge",
+    val avatarUri: String = "",
+    val ownerContact: String = "",
+    val registeredAtMillis: Long = 0L,
+    val verificationStatus: String = "verified", // pending, verified, rejected
     val hostCount: Int = 0,
     val subAgencyCount: Int = 0,
     val totalBonusCoins: Long = 0L,
     val hostCommissionRate: Int = 4,
     val inviteCommissionRate: Int = 4,
     val monthlyGlory: Long = 0L,
+    val availableBalanceUsdCents: Long = 0L,
+    val totalCommissionEarnedUsdCents: Long = 0L,
     val verified: Boolean = false,
     val discoverable: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -281,11 +361,160 @@ data class AgencyHost(
     val userId: String = "",
     val displayName: String = "",
     val partyId: String = "",
+    val avatarKey: String = "fox_gold",
+    val avatarUri: String = "",
     val hostLevel: Int = 1,
     val earnedCoins: Long = 0L,
+    val liveHours: Int = 0,
+    val monthlyTargetCoins: Long = 20_000L,
+    val online: Boolean = true,
     val status: String = "active",
     val active: Boolean = true,
+    val removedAtMillis: Long = 0L,
     @ServerTimestamp val joinedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyCommissionTier(
+    val tierName: String = "Starter",
+    val minEarnedCoins: Long = 0L,
+    val commissionPct: Int = 4
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyInvitation(
+    @DocumentId val id: String = "",
+    val agencyId: String = "",
+    val agencyName: String = "",
+    val agencyCode: String = "",
+    val invitedByUid: String = "",
+    val targetUid: String = "",
+    val targetPartyId: String = "",
+    val targetName: String = "",
+    val targetAvatarKey: String = "fox_gold",
+    val note: String = "",
+    val status: String = "pending", // pending, accepted, rejected, cancelled
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyHostRequest(
+    @DocumentId val id: String = "",
+    val agencyId: String = "",
+    val agencyName: String = "",
+    val applicantUid: String = "",
+    val applicantName: String = "",
+    val applicantPartyId: String = "",
+    val applicantAvatarKey: String = "fox_gold",
+    val applicantLevel: Int = 1,
+    val message: String = "",
+    val status: String = "pending", // pending, approved, rejected
+    val reviewedByUid: String = "",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyCommissionRecord(
+    val hostUserId: String = "",
+    val hostPartyId: String = "",
+    val hostName: String = "",
+    val avatarKey: String = "fox_gold",
+    val earnedCoins: Long = 0L,
+    val monthlyTargetCoins: Long = 20_000L,
+    val completionPct: Int = 0,
+    val applicableCommissionPct: Int = 4,
+    val hostSalaryUsdCents: Long = 0L,
+    val agencyCommissionUsdCents: Long = 0L,
+    val status: String = "active"
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyWithdrawalRequest(
+    @DocumentId val id: String = "",
+    val agencyId: String = "",
+    val agencyName: String = "",
+    val requesterUid: String = "",
+    val requesterName: String = "",
+    val requesterPartyId: String = "",
+    val requestScope: String = "agency_owner_usd", // agency_owner_usd, host_payout
+    val amountUsdCents: Long = 0L,
+    val payoutMethod: String = "USDT",
+    val payoutDestination: String = "",
+    val note: String = "",
+    val status: String = "pending", // pending, approved, rejected
+    val reviewedByUid: String = "",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyEarningsRecord(
+    @DocumentId val id: String = "",
+    val agencyId: String = "",
+    val sourceHostUid: String = "",
+    val sourceHostName: String = "",
+    val sourceHostPartyId: String = "",
+    val periodLabel: String = "",
+    val commissionPctApplied: Int = 4,
+    val amountUsdCents: Long = 0L,
+    val note: String = "",
+    val createdAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyHostTransfer(
+    @DocumentId val id: String = "",
+    val hostUid: String = "",
+    val hostName: String = "",
+    val hostPartyId: String = "",
+    val fromAgencyId: String = "",
+    val fromAgencyName: String = "",
+    val toAgencyId: String = "",
+    val toAgencyName: String = "",
+    val toAgencyCode: String = "",
+    val requestedByUid: String = "",
+    val reason: String = "",
+    val status: String = "pending", // pending, approved, rejected
+    val reviewedByUid: String = "",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyHostRemoval(
+    @DocumentId val id: String = "",
+    val agencyId: String = "",
+    val hostUid: String = "",
+    val hostName: String = "",
+    val hostPartyId: String = "",
+    val removedByUid: String = "",
+    val reason: String = "",
+    val preservedEarningsCoins: Long = 0L,
+    val createdAtMillis: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AgencyNotice(
+    @DocumentId val id: String = "",
+    val agencyId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val title: String = "",
+    val content: String = "",
+    val pinned: Boolean = false,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
 )
 
 @Keep
@@ -567,6 +796,10 @@ data class AppConfig(
     val bdtPerUsdCents: Long = 11765L, // Configurable BDT per $1.00 USD (117.65 BDT -> 100 BDT = $0.85)
     val agencyHostCommissionPct: Int = 4,
     val agencyInviteCommissionPct: Int = 4,
+    val agencyMinWithdrawalUsdCents: Long = 1000L,
+    val agencyHostEligibilityMinLevel: Int = 1,
+    val agencyHostEligibilityMinWealthLevel: Int = 1,
+    val agencyCommissionTiers: List<AgencyCommissionTier> = PartyStayCatalogDefaults.defaultAgencyCommissionTiers,
     val announcementTitle: String = "Royal Fox Glory Carnival",
     val announcementBody: String = "Host 10-seat voice parties, unlock VIP frames, and compete in Family & Agency rankings!",
     val maintenanceMode: Boolean = false,
@@ -576,6 +809,18 @@ data class AppConfig(
     fun bdtToUsdCents(bdtAmount: Long): Long {
         val rateCents = bdtPerUsdCents.coerceAtLeast(100L)
         return (bdtAmount * 10_000L + rateCents / 2L) / rateCents
+    }
+
+    fun resolveCommissionPct(earnedCoins: Long): Int {
+        val tiers = agencyCommissionTiers.ifEmpty { PartyStayCatalogDefaults.defaultAgencyCommissionTiers }
+        val matched = tiers.sortedByDescending { it.minEarnedCoins }
+            .firstOrNull { earnedCoins >= it.minEarnedCoins }
+        return (matched?.commissionPct ?: agencyHostCommissionPct).coerceIn(1, 100)
+    }
+
+    fun resolveHostUsdCents(earnedCoins: Long): Long {
+        val rate = diamondRatePerUsd.coerceAtLeast(100)
+        return (earnedCoins * 100L) / rate.toLong()
     }
 }
 
@@ -792,6 +1037,13 @@ object PartyStayCatalogDefaults {
             sortOrder = 6,
             active = true
         )
+    )
+
+    val defaultAgencyCommissionTiers: List<AgencyCommissionTier> = listOf(
+        AgencyCommissionTier(tierName = "Starter", minEarnedCoins = 0L, commissionPct = 4),
+        AgencyCommissionTier(tierName = "Rising", minEarnedCoins = 10_000L, commissionPct = 6),
+        AgencyCommissionTier(tierName = "Pro", minEarnedCoins = 25_000L, commissionPct = 8),
+        AgencyCommissionTier(tierName = "Royal", minEarnedCoins = 50_000L, commissionPct = 10)
     )
 }
 

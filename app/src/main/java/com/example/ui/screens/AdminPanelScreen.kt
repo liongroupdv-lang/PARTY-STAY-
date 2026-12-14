@@ -82,6 +82,9 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.auth.AuthConfig
 import com.example.data.model.Agency
+import com.example.data.model.AgencyCommissionTier
+import com.example.data.model.AgencyHostTransfer
+import com.example.data.model.AgencyWithdrawalRequest
 import com.example.data.model.AppConfig
 import com.example.data.model.CountryOption
 import com.example.data.model.DiamondAuditLog
@@ -130,12 +133,15 @@ fun AdminPanelScreen(
     diamondAuditLogs: List<DiamondAuditLog> = emptyList(),
     offlineSellers: List<OfflineSeller> = emptyList(),
     agencies: List<Agency>,
+    agencyWithdrawals: List<AgencyWithdrawalRequest> = emptyList(),
+    agencyTransfers: List<AgencyHostTransfer> = emptyList(),
     families: List<Family>,
     catalog: List<StoreCatalogItem>,
     reports: List<ModerationReport>,
     appConfig: AppConfig,
     onBack: () -> Unit,
     onAssignUserRoles: (targetUid: String, roles: List<String>) -> Unit = { _, _ -> },
+    onSetUserPremium: (targetUid: String, premiumActive: Boolean) -> Unit = { _, _ -> },
     onUpdateUser: (targetUid: String, role: String, banned: Boolean, coinsDelta: Long, diamondsDelta: Long) -> Unit,
     onProcessWalletRequest: (WalletRequest, Boolean) -> Unit,
     onApproveDiamondTransaction: (txId: String, note: String) -> Unit = { _, _ -> },
@@ -145,6 +151,8 @@ fun AdminPanelScreen(
     onSaveOfflineSeller: (OfflineSeller) -> Unit = {},
     onDeleteOfflineSeller: (String) -> Unit = {},
     onVerifyAgency: (String, Boolean) -> Unit,
+    onReviewAgencyWithdrawal: (AgencyWithdrawalRequest, Boolean) -> Unit = { _, _ -> },
+    onReviewAgencyTransfer: (AgencyHostTransfer, Boolean) -> Unit = { _, _ -> },
     onHideFamily: (String) -> Unit,
     onSaveCatalogItem: (StoreCatalogItem) -> Unit,
     onSeedCatalog: () -> Unit,
@@ -644,6 +652,115 @@ fun AdminPanelScreen(
                                 }
                             }
                         }
+                        item { Text("Agency USD Withdrawals (${agencyWithdrawals.size})", style = MaterialTheme.typography.titleMedium, color = EmeraldLive) }
+                        if (agencyWithdrawals.isEmpty()) {
+                            item {
+                                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                    Text("No agency withdrawal requests.", color = TextSecondary, modifier = Modifier.padding(14.dp))
+                                }
+                            }
+                        } else {
+                            items(agencyWithdrawals, key = { it.id }) { wd ->
+                                val usdStr = String.format(Locale.US, "$%.2f", wd.amountUsdCents / 100.0)
+                                GlassCard(
+                                    modifier = Modifier.fillMaxWidth().testTag("admin_awd_card_${wd.id}"),
+                                    borderColor = if (wd.status == "pending") GoldBorder else GlassBorder
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${wd.agencyName} • ${wd.requesterName}", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = wd.status.uppercase(),
+                                                color = when (wd.status) {
+                                                    "approved" -> EmeraldLive
+                                                    "rejected" -> MagentaGlow
+                                                    else -> GoldBright
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text("$usdStr USD • ${wd.payoutMethod} (${wd.payoutDestination})", color = GoldBright, fontWeight = FontWeight.SemiBold)
+                                        if (wd.note.isNotBlank()) {
+                                            Text("Note: ${wd.note}", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        if (wd.status == "pending") {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    onClick = { onReviewAgencyWithdrawal(wd, true) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldLive, contentColor = DeepNavyBg),
+                                                    modifier = Modifier.weight(1f).testTag("admin_approve_awd_${wd.id}")
+                                                ) { Text("Approve USD", fontWeight = FontWeight.Bold) }
+                                                OutlinedButton(
+                                                    onClick = { onReviewAgencyWithdrawal(wd, false) },
+                                                    border = BorderStroke(1.dp, MagentaGlow),
+                                                    modifier = Modifier.weight(1f).testTag("admin_reject_awd_${wd.id}")
+                                                ) { Text("Reject", color = MagentaGlow) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item { Text("Agency Host Transfers (${agencyTransfers.size})", style = MaterialTheme.typography.titleMedium, color = CyanDiamond) }
+                        if (agencyTransfers.isEmpty()) {
+                            item {
+                                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                    Text("No host transfer requests.", color = TextSecondary, modifier = Modifier.padding(14.dp))
+                                }
+                            }
+                        } else {
+                            items(agencyTransfers, key = { it.id }) { xfr ->
+                                GlassCard(
+                                    modifier = Modifier.fillMaxWidth().testTag("admin_xfr_card_${xfr.id}"),
+                                    borderColor = if (xfr.status == "pending") CyanDiamond.copy(alpha = 0.65f) else GlassBorder
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("${xfr.hostName} (ID ${xfr.hostPartyId})", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = xfr.status.uppercase(),
+                                                color = when (xfr.status) {
+                                                    "approved" -> EmeraldLive
+                                                    "rejected" -> MagentaGlow
+                                                    else -> GoldBright
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text("${xfr.fromAgencyName} → ${xfr.toAgencyName} (${xfr.toAgencyCode})", color = CyanDiamond, style = MaterialTheme.typography.labelMedium)
+                                        if (xfr.reason.isNotBlank()) {
+                                            Text("Reason: ${xfr.reason}", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        if (xfr.status == "pending") {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    onClick = { onReviewAgencyTransfer(xfr, true) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldLive, contentColor = DeepNavyBg),
+                                                    modifier = Modifier.weight(1f).testTag("admin_approve_xfr_${xfr.id}")
+                                                ) { Text("Approve Transfer", fontWeight = FontWeight.Bold) }
+                                                OutlinedButton(
+                                                    onClick = { onReviewAgencyTransfer(xfr, false) },
+                                                    border = BorderStroke(1.dp, MagentaGlow),
+                                                    modifier = Modifier.weight(1f).testTag("admin_reject_xfr_${xfr.id}")
+                                                ) { Text("Reject", color = MagentaGlow) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         item { Text("Families (${families.size})", style = MaterialTheme.typography.titleMedium, color = CyanDiamond) }
                         items(families, key = { it.id }) { fam ->
                             GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -746,6 +863,11 @@ fun AdminPanelScreen(
                             }
                             var hostPct by remember(appConfig) { mutableStateOf(appConfig.agencyHostCommissionPct.toString()) }
                             var invitePct by remember(appConfig) { mutableStateOf(appConfig.agencyInviteCommissionPct.toString()) }
+                            var minWdUsdInput by remember(appConfig) {
+                                mutableStateOf(String.format(Locale.US, "%.2f", appConfig.agencyMinWithdrawalUsdCents / 100.0))
+                            }
+                            var minHostLevelInput by remember(appConfig) { mutableStateOf(appConfig.agencyHostEligibilityMinLevel.toString()) }
+                            var editableTiers by remember(appConfig) { mutableStateOf(appConfig.agencyCommissionTiers) }
                             var annTitle by remember(appConfig) { mutableStateOf(appConfig.announcementTitle) }
                             var annBody by remember(appConfig) { mutableStateOf(appConfig.announcementBody) }
                             var maintenance by remember(appConfig) { mutableStateOf(appConfig.maintenanceMode) }
@@ -763,8 +885,99 @@ fun AdminPanelScreen(
                                         colors = partyFieldColors(),
                                         modifier = Modifier.fillMaxWidth().testTag("admin_bdt_rate_input")
                                     )
-                                    OutlinedTextField(value = hostPct, onValueChange = { hostPct = it.filter(Char::isDigit) }, label = { Text("Agency Host Commission %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = partyFieldColors())
+                                    OutlinedTextField(value = hostPct, onValueChange = { hostPct = it.filter(Char::isDigit) }, label = { Text("Default Agency Host Commission %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = partyFieldColors())
                                     OutlinedTextField(value = invitePct, onValueChange = { invitePct = it.filter(Char::isDigit) }, label = { Text("Agency Invite Commission %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = partyFieldColors())
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = minWdUsdInput,
+                                            onValueChange = { minWdUsdInput = it.filter { c -> c.isDigit() || c == '.' } },
+                                            label = { Text("Min Agency Withdrawal ($)") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            colors = partyFieldColors(),
+                                            modifier = Modifier.weight(1f).testTag("admin_min_wd_input")
+                                        )
+                                        OutlinedTextField(
+                                            value = minHostLevelInput,
+                                            onValueChange = { minHostLevelInput = it.filter(Char::isDigit) },
+                                            label = { Text("Host Min Charm Lv") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            colors = partyFieldColors(),
+                                            modifier = Modifier.weight(1f).testTag("admin_host_min_lvl_input")
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Agency Commission Tiers", style = MaterialTheme.typography.titleMedium, color = GoldBright, fontWeight = FontWeight.Bold)
+                                        OutlinedButton(
+                                            onClick = {
+                                                val nextMin = (editableTiers.maxOfOrNull { it.minEarnedCoins } ?: 0L) + 10_000L
+                                                val nextPct = ((editableTiers.maxOfOrNull { it.commissionPct } ?: 4) + 2).coerceIn(1, 100)
+                                                editableTiers = editableTiers + AgencyCommissionTier(
+                                                    tierName = "Tier ${editableTiers.size + 1}",
+                                                    minEarnedCoins = nextMin,
+                                                    commissionPct = nextPct
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("admin_add_commission_tier_button")
+                                        ) { Text("+ Tier", color = CyanDiamond) }
+                                    }
+                                    editableTiers.forEachIndexed { tIdx, tier ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedTextField(
+                                                value = tier.tierName,
+                                                onValueChange = { name ->
+                                                    editableTiers = editableTiers.toMutableList().apply { this[tIdx] = tier.copy(tierName = name.take(20)) }
+                                                },
+                                                label = { Text("Tier") },
+                                                singleLine = true,
+                                                colors = partyFieldColors(),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            OutlinedTextField(
+                                                value = tier.minEarnedCoins.toString(),
+                                                onValueChange = { raw ->
+                                                    val v = raw.filter(Char::isDigit).toLongOrNull() ?: 0L
+                                                    editableTiers = editableTiers.toMutableList().apply { this[tIdx] = tier.copy(minEarnedCoins = v) }
+                                                },
+                                                label = { Text("Min Coins") },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                singleLine = true,
+                                                colors = partyFieldColors(),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            OutlinedTextField(
+                                                value = tier.commissionPct.toString(),
+                                                onValueChange = { raw ->
+                                                    val v = (raw.filter(Char::isDigit).toIntOrNull() ?: 1).coerceIn(1, 100)
+                                                    editableTiers = editableTiers.toMutableList().apply { this[tIdx] = tier.copy(commissionPct = v) }
+                                                },
+                                                label = { Text("%") },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                singleLine = true,
+                                                colors = partyFieldColors(),
+                                                modifier = Modifier.weight(0.6f)
+                                            )
+                                            if (editableTiers.size > 1) {
+                                                IconButton(
+                                                    onClick = {
+                                                        editableTiers = editableTiers.toMutableList().apply { removeAt(tIdx) }
+                                                    }
+                                                ) {
+                                                    Icon(Icons.Filled.Delete, contentDescription = "Remove tier", tint = MagentaGlow)
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     OutlinedTextField(value = annTitle, onValueChange = { annTitle = it }, label = { Text("Home Event Title") }, colors = partyFieldColors())
                                     OutlinedTextField(value = annBody, onValueChange = { annBody = it }, label = { Text("Home Event Announcement") }, maxLines = 3, colors = partyFieldColors())
                                     Row(
@@ -852,12 +1065,18 @@ fun AdminPanelScreen(
                                             val bdtCentsParsed = ((bdtRateInput.toDoubleOrNull() ?: 117.65) * 100.0)
                                                 .roundToLong()
                                                 .coerceAtLeast(100L)
+                                            val minWdCents = ((minWdUsdInput.toDoubleOrNull() ?: 10.0) * 100.0)
+                                                .roundToLong()
+                                                .coerceAtLeast(100L)
                                             onSaveConfig(
                                                 appConfig.copy(
                                                     diamondRatePerUsd = rate.toIntOrNull() ?: 860,
                                                     bdtPerUsdCents = bdtCentsParsed,
                                                     agencyHostCommissionPct = hostPct.toIntOrNull() ?: 4,
                                                     agencyInviteCommissionPct = invitePct.toIntOrNull() ?: 4,
+                                                    agencyMinWithdrawalUsdCents = minWdCents,
+                                                    agencyHostEligibilityMinLevel = (minHostLevelInput.toIntOrNull() ?: 1).coerceAtLeast(1),
+                                                    agencyCommissionTiers = editableTiers.sortedBy { it.minEarnedCoins },
                                                     announcementTitle = annTitle,
                                                     announcementBody = annBody,
                                                     maintenanceMode = maintenance,
@@ -888,6 +1107,7 @@ fun AdminPanelScreen(
             targetProfile?.assignedRoles.orEmpty()
         }
         var selectedRoles by remember(target.userId) { mutableStateOf(initialAssigned) }
+        var premiumActive by remember(target.userId) { mutableStateOf(targetProfile?.premiumActive ?: false) }
         var banned by remember(target.userId) { mutableStateOf(target.banned) }
         var coinsDelta by remember(target.userId) { mutableStateOf("0") }
         var diamondsDelta by remember(target.userId) { mutableStateOf("0") }
@@ -1035,6 +1255,18 @@ fun AdminPanelScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        Text("Premium Membership (★ PREMIUM)", color = GoldBright, fontWeight = FontWeight.Bold)
+                        Switch(
+                            checked = premiumActive,
+                            onCheckedChange = { premiumActive = it },
+                            modifier = Modifier.testTag("admin_user_premium_switch")
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text("Ban Account", color = MagentaGlow)
                         Switch(checked = banned, enabled = !isSelfTarget, onCheckedChange = { banned = it })
                     }
@@ -1045,6 +1277,9 @@ fun AdminPanelScreen(
                     onClick = {
                         if (canEditAnyRoles) {
                             onAssignUserRoles(target.userId, selectedRoles)
+                        }
+                        if (premiumActive != (targetProfile?.premiumActive ?: false)) {
+                            onSetUserPremium(target.userId, premiumActive)
                         }
                         val derivedRole = when {
                             PartyRole.SUPER_ADMIN in selectedRoles || PartyRole.ADMIN in selectedRoles -> "admin"

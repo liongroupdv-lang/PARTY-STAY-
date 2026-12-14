@@ -66,6 +66,10 @@ service cloud.firestore {
         isValidString(incoming().announcementTitle, 1, 120) &&
         isValidString(incoming().announcementBody, 1, 500) &&
         incoming().maintenanceMode is bool &&
+        (!('agencyMinWithdrawalUsdCents' in incoming()) || (incoming().agencyMinWithdrawalUsdCents is int && incoming().agencyMinWithdrawalUsdCents >= 100 && incoming().agencyMinWithdrawalUsdCents <= 1000000)) &&
+        (!('agencyHostEligibilityMinLevel' in incoming()) || (incoming().agencyHostEligibilityMinLevel is int && incoming().agencyHostEligibilityMinLevel >= 1 && incoming().agencyHostEligibilityMinLevel <= 100)) &&
+        (!('agencyHostEligibilityMinWealthLevel' in incoming()) || (incoming().agencyHostEligibilityMinWealthLevel is int && incoming().agencyHostEligibilityMinWealthLevel >= 1 && incoming().agencyHostEligibilityMinWealthLevel <= 100)) &&
+        (!('agencyCommissionTiers' in incoming()) || (incoming().agencyCommissionTiers is list && incoming().agencyCommissionTiers.size() >= 1 && incoming().agencyCommissionTiers.size() <= 12)) &&
         (!('welcomeRewards' in incoming()) || (incoming().welcomeRewards is list && incoming().welcomeRewards.size() == 7)) &&
         isValidTimestamp(incoming().updatedAt);
     }
@@ -262,6 +266,7 @@ service cloud.firestore {
         data.wealthLevel is int && data.wealthLevel >= 1 && data.wealthLevel <= 999 &&
         data.charmLevel is int && data.charmLevel >= 1 && data.charmLevel <= 999 &&
         data.vipLevel is int && data.vipLevel >= 0 && data.vipLevel <= 10 &&
+        (!('premiumActive' in data) || data.premiumActive is bool) &&
         (!('officialBadge' in data) || isValidString(data.officialBadge, 0, 64)) &&
         (!('agencyId' in data) || isValidString(data.agencyId, 0, 128)) &&
         (!('agencyName' in data) || isValidString(data.agencyName, 0, 64)) &&
@@ -347,7 +352,8 @@ service cloud.firestore {
 
     // 7. Live Voice Party Rooms (/rooms/{roomId})
     function isValidRoom(data) {
-      return isValidId(data.ownerId) &&
+      return (!('roomCode' in data) || isValidString(data.roomCode, 0, 24)) &&
+        isValidId(data.ownerId) &&
         isValidString(data.ownerName, 1, 40) &&
         (!('ownerAvatarKey' in data) || isValidString(data.ownerAvatarKey, 0, 64)) &&
         (!('roomAvatarUri' in data) || isValidString(data.roomAvatarUri, 0, 500)) &&
@@ -358,20 +364,38 @@ service cloud.firestore {
         (!('countryCode' in data) || isValidString(data.countryCode, 0, 10)) &&
         (!('countryName' in data) || isValidString(data.countryName, 0, 64)) &&
         (!('countryFlag' in data) || isValidString(data.countryFlag, 0, 16)) &&
-        data.roomLevel is int && data.roomLevel >= 1 && data.roomLevel <= 100 &&
+        data.roomLevel is int && data.roomLevel >= 1 && data.roomLevel <= 1000 &&
         data.heatScore is int && data.heatScore >= 0 &&
         isValidString(data.backgroundTheme, 1, 40) &&
-        (!('seatCount' in data) || data.seatCount in [8, 10, 16, 32, 40]) &&
+        (!('seatCount' in data) || data.seatCount == 40) &&
         data.passwordProtected is bool &&
         (!('roomPassword' in data) || isValidString(data.roomPassword, 0, 20)) &&
         data.onlineCount is int && data.onlineCount >= 0 && data.onlineCount <= 10000 &&
         data.active is bool &&
         data.discoverable is bool &&
         (!('coHostIds' in data) || (data.coHostIds is list && data.coHostIds.size() <= 15 && (data.coHostIds.size() == 0 || data.coHostIds[0] is string))) &&
+        (!('superAdminIds' in data) || (data.superAdminIds is list && data.superAdminIds.size() <= 15 && (data.superAdminIds.size() == 0 || data.superAdminIds[0] is string))) &&
         (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 15 && (data.adminIds.size() == 0 || data.adminIds[0] is string))) &&
+        (!('moderatorIds' in data) || (data.moderatorIds is list && data.moderatorIds.size() <= 15 && (data.moderatorIds.size() == 0 || data.moderatorIds[0] is string))) &&
         (!('adminCanEditInfo' in data) || data.adminCanEditInfo is bool) &&
+        (!('createdAtMillis' in data) || data.createdAtMillis is int) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
+    }
+
+    function isRoomStaff(roomId) {
+      return isAdmin() ||
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid ||
+        request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('superAdminIds', []) ||
+        request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('adminIds', []) ||
+        request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('moderatorIds', []);
+    }
+
+    function isRoomBanned(roomId, uid) {
+      return (exists(/databases/$(database)/documents/rooms/$(roomId)/bans/$(uid)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)/bans/$(uid)).data.status == 'ACTIVE') ||
+        (exists(/databases/$(database)/documents/rooms/$(roomId)/participants/$(uid)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(uid)).data.blocked == true);
     }
 
     match /rooms/{roomId} {
@@ -389,14 +413,19 @@ service cloud.firestore {
           isAdmin() ||
           isOwner(existing().ownerId) ||
           (
-            (request.auth.uid in existing().adminIds && existing().adminCanEditInfo == true) &&
-            incoming().adminIds == existing().adminIds &&
+            (request.auth.uid in existing().get('superAdminIds', []) ||
+             (request.auth.uid in existing().get('adminIds', []) && existing().adminCanEditInfo == true)) &&
+            incoming().get('superAdminIds', []) == existing().get('superAdminIds', []) &&
+            incoming().get('adminIds', []) == existing().get('adminIds', []) &&
+            incoming().get('moderatorIds', []) == existing().get('moderatorIds', []) &&
             incoming().active == existing().active &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['announcement', 'backgroundTheme', 'onlineCount', 'heatScore', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'announcement', 'roomAvatarUri', 'roomCoverUri', 'backgroundTheme', 'passwordProtected', 'roomPassword', 'discoverable', 'onlineCount', 'heatScore', 'updatedAt'])
           ) ||
           (
             request.auth.uid in existing().coHostIds &&
-            incoming().adminIds == existing().adminIds &&
+            incoming().get('superAdminIds', []) == existing().get('superAdminIds', []) &&
+            incoming().get('adminIds', []) == existing().get('adminIds', []) &&
+            incoming().get('moderatorIds', []) == existing().get('moderatorIds', []) &&
             incoming().active == existing().active &&
             incoming().diff(existing()).affectedKeys().hasOnly(['announcement', 'backgroundTheme', 'passwordProtected', 'roomPassword', 'onlineCount', 'heatScore', 'updatedAt'])
           ) ||
@@ -405,13 +434,14 @@ service cloud.firestore {
 
       allow delete: if isValidId(roomId) && (isOwner(existing().ownerId) || isAdmin());
 
-      // Microphone Seats (8, 16, 32, or 40 seats)
+      // Microphone Seats (EXACTLY 40 seats: Seat 0 Owner + Seats 1..39 Regular)
       match /seats/{seatId} {
         allow get: if isValidId(roomId) && isValidId(seatId) && isSignedIn();
         allow list: if isValidId(roomId) && isSignedIn() && existing().active == true;
         allow create: if isValidId(roomId) && isValidId(seatId) && isSignedIn() &&
           incoming().roomId == roomId &&
-          incoming().seatNumber is int && incoming().seatNumber >= 1 && incoming().seatNumber <= 40 &&
+          incoming().seatNumber is int && incoming().seatNumber >= 0 && incoming().seatNumber <= 39 &&
+          (incoming().seatNumber > 0 || incoming().occupantUid == get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId || incoming().occupantUid == '') &&
           incoming().occupantUid is string && incoming().occupantUid.size() <= 128 &&
           incoming().hostUid is string && incoming().hostUid.size() <= 128 &&
           incoming().muted is bool && incoming().locked is bool && incoming().speaking is bool &&
@@ -426,23 +456,77 @@ service cloud.firestore {
           incoming().occupantUid is string && incoming().occupantUid.size() <= 128 &&
           (!('occupantName' in incoming()) || isValidString(incoming().occupantName, 0, 40)) &&
           (!('occupantAvatarKey' in incoming()) || isValidString(incoming().occupantAvatarKey, 0, 64)) &&
-          (!('occupantVipLevel' in incoming()) || (incoming().occupantVipLevel is int && incoming().occupantVipLevel >= 0 && incoming().occupantVipLevel <= 10)) &&
+          (!('occupantAvatarUri' in incoming()) || isValidString(incoming().occupantAvatarUri, 0, 500)) &&
+          (!('occupantVipLevel' in incoming()) || (incoming().occupantVipLevel is int && incoming().occupantVipLevel >= 0 && incoming().occupantVipLevel <= 1000)) &&
+          (!('occupantIsPremium' in incoming()) || incoming().occupantIsPremium is bool) &&
           (!('occupantBadge' in incoming()) || isValidString(incoming().occupantBadge, 0, 64)) &&
           (!('occupantFrameId' in incoming()) || isValidString(incoming().occupantFrameId, 0, 64)) &&
+          (!('occupantCountryFlag' in incoming()) || isValidString(incoming().occupantCountryFlag, 0, 16)) &&
+          (incoming().occupantUid == '' || !isRoomBanned(roomId, incoming().occupantUid)) &&
           incoming().muted is bool && incoming().locked is bool && incoming().speaking is bool &&
           incoming().active is bool &&
           isValidTimestamp(incoming().updatedAt) && (
             isAdmin() ||
             existing().hostUid == request.auth.uid ||
-            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.adminIds ||
-            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.coHostIds ||
-            // Taking an unlocked empty seat
-            (existing().locked == false && existing().occupantUid == '' && incoming().occupantUid == request.auth.uid && incoming().locked == false) ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('superAdminIds', []) ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('adminIds', []) ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('moderatorIds', []) ||
+            request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('coHostIds', []) ||
+            // Taking any unlocked empty seat (including vacated Seat 0, without changing room owner)
+            (existing().locked == false && existing().occupantUid == '' && incoming().occupantUid == request.auth.uid && incoming().locked == false && !isRoomBanned(roomId, request.auth.uid)) ||
             // Updating own mic mute/speaking or leaving own seat
-            (existing().occupantUid == request.auth.uid && (incoming().occupantUid == request.auth.uid || incoming().occupantUid == '') && incoming().locked == existing().locked)
+            (existing().occupantUid == request.auth.uid && (incoming().occupantUid == request.auth.uid || incoming().occupantUid == '') && incoming().locked == existing().locked && !isRoomBanned(roomId, request.auth.uid))
           );
 
         allow delete: if isValidId(roomId) && isValidId(seatId) && (existing().hostUid == request.auth.uid || isAdmin());
+      }
+
+      // Room Announcements
+      match /announcements/{annId} {
+        allow get, list: if isValidId(roomId) && isSignedIn();
+        allow create, update: if isValidId(roomId) && isValidId(annId) && isSignedIn() &&
+          isRoomStaff(roomId) &&
+          incoming().roomId == roomId &&
+          isValidString(incoming().message, 1, 240);
+        allow delete: if isValidId(roomId) && isValidId(annId) && isSignedIn() && isRoomStaff(roomId);
+      }
+
+      // Room Kick Logs
+      match /kick_logs/{logId} {
+        allow get, list: if isValidId(roomId) && isSignedIn();
+        allow create: if isValidId(roomId) && isValidId(logId) && isSignedIn() &&
+          isRoomStaff(roomId) &&
+          incoming().roomId == roomId &&
+          incoming().actorUid == request.auth.uid &&
+          isValidId(incoming().targetUid);
+        allow update: if isValidId(roomId) && isValidId(logId) && isSignedIn() &&
+          isRoomStaff(roomId) &&
+          existing().get('status', 'ACTIVE') == 'ACTIVE' &&
+          incoming().status == 'INACTIVE' &&
+          incoming().unbannedByUid == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'unbannedByUid', 'unbannedByName', 'unbannedAtMillis']);
+        allow delete: if isValidId(roomId) && isValidId(logId) && isSignedIn() &&
+          (get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid ||
+           request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('superAdminIds', []) ||
+           request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('adminIds', []) ||
+           isAdmin());
+      }
+
+      // Permanent Room-Level Kick / Ban Records
+      match /bans/{banUid} {
+        allow get, list: if isValidId(roomId) && isSignedIn();
+        allow create, update: if isValidId(roomId) && isValidId(banUid) && isSignedIn() &&
+          isRoomStaff(roomId) &&
+          incoming().roomId == roomId &&
+          incoming().userId == banUid &&
+          incoming().status in ['ACTIVE', 'INACTIVE'] &&
+          (!('reason' in incoming()) || isValidString(incoming().reason, 0, 200)) &&
+          (!('kickedByUid' in incoming()) || isValidId(incoming().kickedByUid)) &&
+          (!('unbannedByUid' in incoming()) || isValidString(incoming().unbannedByUid, 0, 128)) &&
+          (!('unbannedByName' in incoming()) || isValidString(incoming().unbannedByName, 0, 64)) &&
+          (!('kickedAtMillis' in incoming()) || incoming().kickedAtMillis is int) &&
+          (!('unbannedAtMillis' in incoming()) || incoming().unbannedAtMillis is int);
+        allow delete: if isValidId(roomId) && isValidId(banUid) && isSignedIn() && isRoomStaff(roomId);
       }
 
       // Live Room Chat & Gift Alerts
@@ -476,10 +560,13 @@ service cloud.firestore {
           incoming().blocked is bool &&
           incoming().active is bool &&
           isValidTimestamp(incoming().joinedAt) && (
-            isOwner(uid) ||
-            get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid ||
+            isRoomStaff(roomId) ||
             request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.coHostIds ||
-            isAdmin()
+            (
+              isOwner(uid) &&
+              incoming().blocked == false &&
+              !isRoomBanned(roomId, uid)
+            )
           );
         allow delete: if isValidId(roomId) && isValidId(uid) && (isOwner(uid) || get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid || isAdmin());
       }
@@ -581,7 +668,19 @@ service cloud.firestore {
       }
     }
 
-    // 10. Agencies
+    // 10. Agencies & Complete Agency Dashboard Subcollections
+    function isAgencyOwner(agencyId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/agencies/$(agencyId)) &&
+        get(/databases/$(database)/documents/agencies/$(agencyId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isActiveAgencyHost(agencyId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/agencies/$(agencyId)/hosts/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/agencies/$(agencyId)/hosts/$(request.auth.uid)).data.active == true;
+    }
+
     match /agencies/{agencyId} {
       allow get: if isValidId(agencyId) && isSignedIn();
       allow list: if isSignedIn() && existing().discoverable == true;
@@ -613,10 +712,10 @@ service cloud.firestore {
 
       match /hosts/{hostUid} {
         allow get: if isValidId(agencyId) && isValidId(hostUid) && isSignedIn();
-        allow list: if isValidId(agencyId) && isSignedIn() && existing().active == true;
+        allow list: if isValidId(agencyId) && isSignedIn() && (existing().active == true || isAgencyOwner(agencyId) || isAdmin());
         allow create, update: if isValidId(agencyId) && isValidId(hostUid) && isSignedIn() && (
           isOwner(hostUid) ||
-          get(/databases/$(database)/documents/agencies/$(agencyId)).data.ownerUid == request.auth.uid ||
+          isAgencyOwner(agencyId) ||
           isAdmin()
         ) &&
           incoming().agencyId == agencyId &&
@@ -624,15 +723,124 @@ service cloud.firestore {
           isValidString(incoming().displayName, 1, 40) &&
           incoming().hostLevel is int && incoming().hostLevel >= 1 &&
           incoming().earnedCoins is int && incoming().earnedCoins >= 0 &&
-          incoming().status in ['active', 'pending'] &&
-          incoming().active is bool &&
-          isValidTimestamp(incoming().joinedAt);
+          incoming().status in ['active', 'pending', 'removed', 'transferred'] &&
+          incoming().active is bool;
         allow delete: if isValidId(agencyId) && isValidId(hostUid) && (
           isOwner(hostUid) ||
-          get(/databases/$(database)/documents/agencies/$(agencyId)).data.ownerUid == request.auth.uid ||
+          isAgencyOwner(agencyId) ||
           isAdmin()
         );
       }
+
+      match /invitations/{inviteId} {
+        allow get, list: if isValidId(agencyId) && isSignedIn() && (
+          isAgencyOwner(agencyId) ||
+          existing().targetUid == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isValidId(agencyId) && isValidId(inviteId) && (isAgencyOwner(agencyId) || isAdmin()) &&
+          incoming().agencyId == agencyId &&
+          isValidId(incoming().targetUid) &&
+          incoming().status == 'pending';
+        allow update: if isValidId(agencyId) && isValidId(inviteId) && isSignedIn() && (
+          isAdmin() ||
+          isAgencyOwner(agencyId) ||
+          (existing().targetUid == request.auth.uid && existing().status == 'pending' && incoming().status in ['accepted', 'rejected'])
+        );
+      }
+
+      match /host_requests/{requestId} {
+        allow get, list: if isValidId(agencyId) && isSignedIn() && (
+          isAgencyOwner(agencyId) ||
+          existing().applicantUid == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isValidId(agencyId) && isValidId(requestId) && isSignedIn() &&
+          incoming().agencyId == agencyId &&
+          incoming().applicantUid == request.auth.uid &&
+          incoming().status == 'pending';
+        allow update: if isValidId(agencyId) && isValidId(requestId) && (isAgencyOwner(agencyId) || isAdmin()) &&
+          existing().status == 'pending' &&
+          incoming().status in ['approved', 'rejected'];
+      }
+
+      match /withdrawals/{withdrawalId} {
+        allow get, list: if isValidId(agencyId) && isSignedIn() && (
+          isAgencyOwner(agencyId) ||
+          existing().requesterUid == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isValidId(agencyId) && isValidId(withdrawalId) && isSignedIn() &&
+          incoming().agencyId == agencyId &&
+          incoming().requesterUid == request.auth.uid &&
+          incoming().amountUsdCents is int && incoming().amountUsdCents > 0 &&
+          incoming().status == 'pending' &&
+          (
+            (incoming().requestScope == 'agency_owner_usd' && isAgencyOwner(agencyId)) ||
+            (incoming().requestScope == 'host_payout' && isActiveAgencyHost(agencyId))
+          );
+        allow update: if isValidId(agencyId) && isValidId(withdrawalId) && isSignedIn() &&
+          existing().status == 'pending' &&
+          incoming().status in ['approved', 'rejected'] &&
+          (
+            isAdmin() ||
+            (existing().requestScope == 'host_payout' && isAgencyOwner(agencyId))
+          );
+        allow delete: if false;
+      }
+
+      match /earnings/{earningId} {
+        allow get, list: if isValidId(agencyId) && (isAgencyOwner(agencyId) || isAdmin());
+        allow create: if isValidId(agencyId) && isValidId(earningId) && isAdmin();
+        allow update, delete: if false;
+      }
+
+      match /removals/{removalId} {
+        allow get, list: if isValidId(agencyId) && (isAgencyOwner(agencyId) || isAdmin());
+        allow create: if isValidId(agencyId) && isValidId(removalId) && (isAgencyOwner(agencyId) || isAdmin()) &&
+          incoming().agencyId == agencyId &&
+          incoming().removedByUid == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      // STRICT AGENCY-ISOLATED NOTICE BOARD:
+      // Only verified owner or active hosts belonging to this agencyId (or Admin) may read.
+      // Only verified agency owner (or Admin) may create, edit, or delete notices.
+      match /notices/{noticeId} {
+        allow get, list: if isValidId(agencyId) && (
+          isAgencyOwner(agencyId) ||
+          isActiveAgencyHost(agencyId) ||
+          isAdmin()
+        );
+        allow create, update: if isValidId(agencyId) && isValidId(noticeId) && (isAgencyOwner(agencyId) || isAdmin()) &&
+          incoming().agencyId == agencyId &&
+          isValidString(incoming().title, 1, 100) &&
+          isValidString(incoming().content, 1, 1000) &&
+          incoming().pinned is bool;
+        allow delete: if isValidId(agencyId) && isValidId(noticeId) && (isAgencyOwner(agencyId) || isAdmin());
+      }
+    }
+
+    match /{path=**}/withdrawals/{withdrawalId} {
+      allow read: if isAdmin();
+    }
+
+    match /agency_transfers/{transferId} {
+      allow get, list: if isSignedIn() && (
+        isAdmin() ||
+        isAgencyOwner(existing().fromAgencyId) ||
+        isAgencyOwner(existing().toAgencyId) ||
+        existing().hostUid == request.auth.uid
+      );
+      allow create: if isValidId(transferId) && isSignedIn() &&
+        incoming().requestedByUid == request.auth.uid &&
+        incoming().fromAgencyId != incoming().toAgencyId &&
+        incoming().status == 'pending' &&
+        (isAgencyOwner(incoming().fromAgencyId) || isAdmin());
+      allow update: if isValidId(transferId) && isAdmin() &&
+        existing().status == 'pending' &&
+        incoming().status in ['approved', 'rejected'];
+      allow delete: if false;
     }
 
     // 11. Store Catalog (Gifts, Vehicles, VIP, Badges) - Admin-Managed

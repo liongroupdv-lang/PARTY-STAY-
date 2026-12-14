@@ -2,7 +2,13 @@ package com.example.data.demo
 
 import com.example.auth.AuthConfig
 import com.example.data.model.Agency
+import com.example.data.model.AgencyEarningsRecord
 import com.example.data.model.AgencyHost
+import com.example.data.model.AgencyHostRequest
+import com.example.data.model.AgencyHostTransfer
+import com.example.data.model.AgencyInvitation
+import com.example.data.model.AgencyNotice
+import com.example.data.model.AgencyWithdrawalRequest
 import com.example.data.model.AppConfig
 import com.example.data.model.DiamondPackage
 import com.example.data.model.Family
@@ -14,6 +20,8 @@ import com.example.data.model.OfflineSeller
 import com.example.data.model.PartyStayCatalogDefaults
 import com.example.data.model.PrivateChatMessage
 import com.example.data.model.PrivateChatThread
+import com.example.data.model.RoomAnnouncement
+import com.example.data.model.RoomKickLog
 import com.example.data.model.RoomMessage
 import com.example.data.model.RoomParticipant
 import com.example.data.model.RoomSeat
@@ -153,6 +161,7 @@ object DemoSampleData {
             wealthLevel = 88,
             charmLevel = 65,
             vipLevel = 5,
+            premiumActive = true,
             officialBadge = "Agency Owner",
             agencyId = "demo_agency_koko",
             agencyName = "MR KOKO",
@@ -302,6 +311,7 @@ object DemoSampleData {
             wealthLevel = 62,
             charmLevel = 78,
             vipLevel = 5,
+            premiumActive = true,
             officialBadge = "Agency Owner",
             agencyId = "demo_agency_royal",
             agencyName = "Golden Crown Media",
@@ -367,6 +377,7 @@ object DemoSampleData {
             wealthLevel = 95,
             charmLevel = 84,
             vipLevel = 6,
+            premiumActive = true,
             officialBadge = "Official Host",
             agencyId = "demo_agency_dragon",
             agencyName = "Dragon Pulse Agency",
@@ -541,21 +552,22 @@ object DemoSampleData {
     fun initialDemoRooms(): List<VoiceRoom> = listOf(
         VoiceRoom(
             id = "demo_room_tanim",
+            roomCode = "544558867",
             ownerId = AuthConfig.DEMO_AGENCY_UID,
             ownerName = "Tanim",
             ownerAvatarKey = "neon_lounge",
             title = "Dhaka Royal Fox Lounge",
-            announcement = "Bangladesh #1 Live Voice Party! Take a mic seat & send roses.",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Party",
             countryCode = "+880",
             countryName = "Bangladesh",
             countryFlag = "🇧🇩",
-            roomLevel = 5,
-            heatScore = 198400L,
+            roomLevel = 180,
+            heatScore = 8500L,
             backgroundTheme = "royal_castle",
             seatCount = 40,
             passwordProtected = false,
-            onlineCount = 26,
+            onlineCount = 128,
             active = true,
             discoverable = true,
             coHostIds = listOf(AuthConfig.DEMO_HOST_UID),
@@ -564,11 +576,12 @@ object DemoSampleData {
         ),
         VoiceRoom(
             id = "demo_room_royal",
+            roomCode = "819812464",
             ownerId = AuthConfig.DEMO_HOST_UID,
             ownerName = "Nehal (Demo)",
             ownerAvatarKey = "fox_gold",
             title = "Royal Fox Castle Party",
-            announcement = "Welcome to PARTY STAY Official Lounge! Tap any empty seat to speak.",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Official",
             countryCode = "+880",
             countryName = "Bangladesh",
@@ -576,7 +589,7 @@ object DemoSampleData {
             roomLevel = 4,
             heatScore = 170600L,
             backgroundTheme = "royal_castle",
-            seatCount = 8,
+            seatCount = 40,
             passwordProtected = false,
             onlineCount = 18,
             active = true,
@@ -587,11 +600,12 @@ object DemoSampleData {
         ),
         VoiceRoom(
             id = "demo_room_music",
+            roomCode = "821020850",
             ownerId = "demo_user_pakhi",
             ownerName = "Pakhi",
             ownerAvatarKey = "fox_gold",
             title = "Midnight Acoustic & Vibe",
-            announcement = "Live singing session • Send a Red Rose to cheer!",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Music",
             countryCode = "+880",
             countryName = "Bangladesh",
@@ -599,7 +613,7 @@ object DemoSampleData {
             roomLevel = 3,
             heatScore = 107700L,
             backgroundTheme = "neon_lounge",
-            seatCount = 8,
+            seatCount = 40,
             passwordProtected = false,
             onlineCount = 14,
             active = true,
@@ -608,11 +622,12 @@ object DemoSampleData {
         ),
         VoiceRoom(
             id = "demo_room_china",
+            roomCode = "860112233",
             ownerId = "demo_user_lin",
             ownerName = "Party Stay CN",
             ownerAvatarKey = "fox_gold",
             title = "Party Stay Carnival Hub",
-            announcement = "Official Global Fox Stage — Welcome all countries!",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Party",
             countryCode = "+86",
             countryName = "China",
@@ -620,7 +635,7 @@ object DemoSampleData {
             roomLevel = 6,
             heatScore = 245000L,
             backgroundTheme = "neon_lounge",
-            seatCount = 32,
+            seatCount = 40,
             passwordProtected = false,
             onlineCount = 34,
             active = true,
@@ -629,11 +644,12 @@ object DemoSampleData {
         ),
         VoiceRoom(
             id = "demo_room_india",
+            roomCode = "831044221",
             ownerId = "demo_user_fatema",
             ownerName = "Fatema",
             ownerAvatarKey = "royal_castle",
             title = "Mumbai Golden Mehfil",
-            announcement = "Music, Shayari & VIP Gift Rain every night!",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Music",
             countryCode = "+91",
             countryName = "India",
@@ -641,7 +657,7 @@ object DemoSampleData {
             roomLevel = 4,
             heatScore = 152800L,
             backgroundTheme = "royal_castle",
-            seatCount = 32,
+            seatCount = 40,
             passwordProtected = false,
             onlineCount = 21,
             active = true,
@@ -650,11 +666,12 @@ object DemoSampleData {
         ),
         VoiceRoom(
             id = "demo_room_pakistan",
+            roomCode = "845990118",
             ownerId = "demo_user_sadiya",
             ownerName = "Sadiya",
             ownerAvatarKey = "fox_gold",
             title = "Lahore Starlight Beats",
-            announcement = "Ludo champs & chill evening chats!",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Gaming",
             countryCode = "+92",
             countryName = "Pakistan",
@@ -671,11 +688,12 @@ object DemoSampleData {
         ),
         VoiceRoom(
             id = "demo_room_nepal",
+            roomCode = "877001945",
             ownerId = "demo_user_arjun",
             ownerName = "Aarav NP",
             ownerAvatarKey = "royal_castle",
             title = "Kathmandu Sky Lounge",
-            announcement = "Acoustic guitars, Carrom squad & friendly vibes!",
+            announcement = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
             category = "Dating",
             countryCode = "+977",
             countryName = "Nepal",
@@ -683,7 +701,7 @@ object DemoSampleData {
             roomLevel = 3,
             heatScore = 88500L,
             backgroundTheme = "starlight",
-            seatCount = 8,
+            seatCount = 40,
             passwordProtected = false,
             onlineCount = 11,
             active = true,
@@ -694,57 +712,67 @@ object DemoSampleData {
 
     fun initialDemoSeats(): Map<String, List<RoomSeat>> {
         val rooms = initialDemoRooms()
+        val profilesByUid = initialDemoProfiles().associateBy { it.userId }
         return rooms.associate { room ->
-            val totalSeats = room.seatCount.coerceIn(8, 40)
-            val seats = (1..totalSeats).map { num ->
+            val ownerProf = profilesByUid[room.ownerId]
+            val seats = (0..39).map { num ->
                 when {
-                    num == 1 -> RoomSeat(
+                    num == 0 -> RoomSeat(
+                        id = "seat_0",
+                        roomId = room.id,
+                        seatNumber = 0,
+                        occupantUid = room.ownerId,
+                        occupantName = room.ownerName,
+                        occupantAvatarKey = ownerProf?.avatarKey ?: room.ownerAvatarKey,
+                        occupantAvatarUri = ownerProf?.avatarUri.orEmpty(),
+                        occupantVipLevel = ownerProf?.vipLevel ?: room.roomLevel,
+                        occupantIsPremium = ownerProf?.premiumActive == true,
+                        occupantBadge = ownerProf?.officialBadge ?: "Owner",
+                        occupantFrameId = ownerProf?.equippedFrameId ?: "frame_royal_gold",
+                        occupantCountryFlag = ownerProf?.countryFlag ?: room.countryFlag,
+                        speaking = true,
+                        hostUid = room.ownerId
+                    )
+                    room.id == "demo_room_royal" && num == 1 -> RoomSeat(
                         id = "seat_1",
                         roomId = room.id,
                         seatNumber = 1,
-                        occupantUid = room.ownerId,
-                        occupantName = room.ownerName,
-                        occupantAvatarKey = room.ownerAvatarKey,
-                        occupantVipLevel = room.roomLevel,
+                        occupantUid = "demo_user_sadiya",
+                        occupantName = "Sadiya",
+                        occupantAvatarKey = "fox_gold",
+                        occupantVipLevel = 4,
+                        occupantIsPremium = false,
                         occupantBadge = "Verified Host",
-                        occupantFrameId = "frame_royal_gold",
-                        speaking = true,
+                        occupantFrameId = "frame_neon_fox",
+                        occupantCountryFlag = "🇵🇰",
                         hostUid = room.ownerId
                     )
                     room.id == "demo_room_royal" && num == 2 -> RoomSeat(
                         id = "seat_2",
                         roomId = room.id,
                         seatNumber = 2,
-                        occupantUid = "demo_user_sadiya",
-                        occupantName = "Sadiya",
-                        occupantAvatarKey = "fox_gold",
-                        occupantVipLevel = 4,
-                        occupantBadge = "Verified Host",
-                        occupantFrameId = "frame_neon_fox",
+                        occupantUid = "demo_user_fatema",
+                        occupantName = "Fatema",
+                        occupantAvatarKey = "royal_castle",
+                        occupantVipLevel = 5,
+                        occupantIsPremium = true,
+                        occupantBadge = "Agency Owner",
+                        occupantFrameId = "frame_royal_gold",
+                        occupantCountryFlag = "🇮🇳",
                         hostUid = room.ownerId
                     )
                     room.id == "demo_room_royal" && num == 3 -> RoomSeat(
                         id = "seat_3",
                         roomId = room.id,
                         seatNumber = 3,
-                        occupantUid = "demo_user_fatema",
-                        occupantName = "Fatema",
-                        occupantAvatarKey = "royal_castle",
-                        occupantVipLevel = 5,
-                        occupantBadge = "Agency Owner",
-                        occupantFrameId = "frame_royal_gold",
-                        hostUid = room.ownerId
-                    )
-                    room.id == "demo_room_royal" && num == 4 -> RoomSeat(
-                        id = "seat_4",
-                        roomId = room.id,
-                        seatNumber = 4,
                         occupantUid = "demo_user_pakhi",
                         occupantName = "Pakhi",
                         occupantAvatarKey = "fox_gold",
                         occupantVipLevel = 2,
+                        occupantIsPremium = false,
                         occupantBadge = "Verified Host",
                         occupantFrameId = "frame_neon_fox",
+                        occupantCountryFlag = "🇧🇩",
                         muted = true,
                         hostUid = room.ownerId
                     )
@@ -860,21 +888,26 @@ object DemoSampleData {
         )
     )
 
-    fun initialAgencies(): List<Agency> = listOf(
+    fun initialAgencies(nowMillis: Long = System.currentTimeMillis()): List<Agency> = listOf(
         Agency(
             id = "demo_agency_koko",
-            name = "MR KOKO",
+            name = "PARTY STAY AGENCY",
             ownerUid = AuthConfig.DEMO_AGENCY_UID,
             ownerName = "Tanim",
             agencyCode = "544558867",
             countryFlag = "🇧🇩",
-            avatarKey = "neon_lounge",
-            hostCount = 12,
+            avatarKey = "fox_gold",
+            ownerContact = "+880 1711-544558 • @tanim_koko",
+            registeredAtMillis = nowMillis - 90L * 86_400_000L,
+            verificationStatus = "verified",
+            hostCount = 3,
             subAgencyCount = 3,
             totalBonusCoins = 357314L,
             hostCommissionRate = 4,
             inviteCommissionRate = 4,
             monthlyGlory = 1209438L,
+            availableBalanceUsdCents = 14890L,
+            totalCommissionEarnedUsdCents = 24500L,
             verified = true
         ),
         Agency(
@@ -885,12 +918,17 @@ object DemoSampleData {
             agencyCode = "860112233",
             countryFlag = "🇨🇳",
             avatarKey = "fox_gold",
-            hostCount = 16,
+            ownerContact = "+86 138-0011-2233",
+            registeredAtMillis = nowMillis - 120L * 86_400_000L,
+            verificationStatus = "verified",
+            hostCount = 1,
             subAgencyCount = 4,
             totalBonusCoins = 421900L,
             hostCommissionRate = 4,
             inviteCommissionRate = 4,
             monthlyGlory = 1485200L,
+            availableBalanceUsdCents = 31200L,
+            totalCommissionEarnedUsdCents = 58900L,
             verified = true
         ),
         Agency(
@@ -901,27 +939,312 @@ object DemoSampleData {
             agencyCode = "778899110",
             countryFlag = "🇮🇳",
             avatarKey = "royal_castle",
-            hostCount = 8,
+            ownerContact = "+91 98200-77889",
+            registeredAtMillis = nowMillis - 60L * 86_400_000L,
+            verificationStatus = "verified",
+            hostCount = 1,
             subAgencyCount = 1,
             totalBonusCoins = 148200L,
             hostCommissionRate = 4,
             inviteCommissionRate = 4,
             monthlyGlory = 640200L,
+            availableBalanceUsdCents = 8250L,
+            totalCommissionEarnedUsdCents = 16400L,
             verified = true
         )
     )
 
     fun initialAgencyHosts(): Map<String, List<AgencyHost>> = mapOf(
         "demo_agency_koko" to listOf(
-            AgencyHost(id = AuthConfig.DEMO_HOST_UID, agencyId = "demo_agency_koko", userId = AuthConfig.DEMO_HOST_UID, displayName = "Nehal (Demo)", partyId = "819812464", hostLevel = 6, earnedCoins = 13675L),
-            AgencyHost(id = "demo_user_pakhi", agencyId = "demo_agency_koko", userId = "demo_user_pakhi", displayName = "Pakhi", partyId = "821020850", hostLevel = 5, earnedCoins = 11420L),
-            AgencyHost(id = "demo_user_mim", agencyId = "demo_agency_koko", userId = "demo_user_mim", displayName = "Mim", partyId = "820155074", hostLevel = 4, earnedCoins = 8950L)
+            AgencyHost(
+                id = AuthConfig.DEMO_HOST_UID,
+                agencyId = "demo_agency_koko",
+                userId = AuthConfig.DEMO_HOST_UID,
+                displayName = "Nehal (Demo)",
+                partyId = "819812464",
+                avatarKey = "fox_gold",
+                hostLevel = 6,
+                earnedCoins = 28675L,
+                liveHours = 48,
+                monthlyTargetCoins = 30_000L,
+                online = true,
+                status = "active",
+                active = true
+            ),
+            AgencyHost(
+                id = "demo_user_pakhi",
+                agencyId = "demo_agency_koko",
+                userId = "demo_user_pakhi",
+                displayName = "Pakhi",
+                partyId = "821020850",
+                avatarKey = "fox_gold",
+                hostLevel = 5,
+                earnedCoins = 14420L,
+                liveHours = 36,
+                monthlyTargetCoins = 20_000L,
+                online = true,
+                status = "active",
+                active = true
+            ),
+            AgencyHost(
+                id = "demo_user_mim",
+                agencyId = "demo_agency_koko",
+                userId = "demo_user_mim",
+                displayName = "Mim",
+                partyId = "820155074",
+                avatarKey = "neon_lounge",
+                hostLevel = 4,
+                earnedCoins = 8950L,
+                liveHours = 21,
+                monthlyTargetCoins = 15_000L,
+                online = false,
+                status = "active",
+                active = true
+            )
         ),
         "demo_agency_dragon" to listOf(
-            AgencyHost(id = "demo_user_lin", agencyId = "demo_agency_dragon", userId = "demo_user_lin", displayName = "Party Stay CN", partyId = "860112233", hostLevel = 9, earnedCoins = 38400L)
+            AgencyHost(
+                id = "demo_user_lin",
+                agencyId = "demo_agency_dragon",
+                userId = "demo_user_lin",
+                displayName = "Party Stay CN",
+                partyId = "860112233",
+                avatarKey = "fox_gold",
+                hostLevel = 9,
+                earnedCoins = 58400L,
+                liveHours = 74,
+                monthlyTargetCoins = 50_000L,
+                online = true,
+                status = "active",
+                active = true
+            )
         ),
         "demo_agency_royal" to listOf(
-            AgencyHost(id = "demo_user_fatema", agencyId = "demo_agency_royal", userId = "demo_user_fatema", displayName = "Fatema", partyId = "831044221", hostLevel = 8, earnedCoins = 22400L)
+            AgencyHost(
+                id = "demo_user_fatema",
+                agencyId = "demo_agency_royal",
+                userId = "demo_user_fatema",
+                displayName = "Fatema",
+                partyId = "831044221",
+                avatarKey = "royal_castle",
+                hostLevel = 8,
+                earnedCoins = 22400L,
+                liveHours = 42,
+                monthlyTargetCoins = 25_000L,
+                online = true,
+                status = "active",
+                active = true
+            )
+        )
+    )
+
+    fun initialAgencyInvitations(nowMillis: Long = System.currentTimeMillis()): List<AgencyInvitation> = listOf(
+        AgencyInvitation(
+            id = "demo_invite_1",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            agencyCode = "544558867",
+            invitedByUid = AuthConfig.DEMO_AGENCY_UID,
+            targetUid = "demo_user_sadiya",
+            targetPartyId = "845990118",
+            targetName = "Sadiya",
+            targetAvatarKey = "fox_gold",
+            note = "Join our verified nightly PK & audio lounge team!",
+            status = "pending",
+            createdAtMillis = nowMillis - 3_600_000L,
+            updatedAtMillis = nowMillis - 3_600_000L
+        ),
+        AgencyInvitation(
+            id = "demo_invite_2",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            agencyCode = "544558867",
+            invitedByUid = AuthConfig.DEMO_AGENCY_UID,
+            targetUid = "demo_user_pakhi",
+            targetPartyId = "821020850",
+            targetName = "Pakhi",
+            targetAvatarKey = "fox_gold",
+            note = "Welcome aboard as a Top Voice Host",
+            status = "accepted",
+            createdAtMillis = nowMillis - 7L * 86_400_000L,
+            updatedAtMillis = nowMillis - 6L * 86_400_000L
+        )
+    )
+
+    fun initialAgencyHostRequests(nowMillis: Long = System.currentTimeMillis()): List<AgencyHostRequest> = listOf(
+        AgencyHostRequest(
+            id = "demo_hreq_1",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            applicantUid = "demo_user_arjun",
+            applicantName = "Aarav NP",
+            applicantPartyId = "877001945",
+            applicantAvatarKey = "royal_castle",
+            applicantLevel = 4,
+            message = "Acoustic music room host — 25 hrs/week available.",
+            status = "pending",
+            createdAtMillis = nowMillis - 7_200_000L,
+            updatedAtMillis = nowMillis - 7_200_000L
+        ),
+        AgencyHostRequest(
+            id = "demo_hreq_2",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            applicantUid = "demo_user_guest",
+            applicantName = "Guest Star",
+            applicantPartyId = "899112200",
+            applicantAvatarKey = "neon_lounge",
+            applicantLevel = 3,
+            message = "Applying for evening party host roster.",
+            status = "pending",
+            createdAtMillis = nowMillis - 5_400_000L,
+            updatedAtMillis = nowMillis - 5_400_000L
+        )
+    )
+
+    fun initialAgencyWithdrawals(nowMillis: Long = System.currentTimeMillis()): List<AgencyWithdrawalRequest> = listOf(
+        AgencyWithdrawalRequest(
+            id = "demo_awd_host_1",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            requesterUid = AuthConfig.DEMO_HOST_UID,
+            requesterName = "Nehal (Demo)",
+            requesterPartyId = "819812464",
+            requestScope = "host_payout",
+            amountUsdCents = 3200L,
+            payoutMethod = "bKash",
+            payoutDestination = "+8801711882233",
+            note = "Monthly host diamond payout",
+            status = "pending",
+            createdAtMillis = nowMillis - 10_800_000L,
+            updatedAtMillis = nowMillis - 10_800_000L
+        ),
+        AgencyWithdrawalRequest(
+            id = "demo_awd_host_2",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            requesterUid = "demo_user_pakhi",
+            requesterName = "Pakhi",
+            requesterPartyId = "821020850",
+            requestScope = "host_payout",
+            amountUsdCents = 1500L,
+            payoutMethod = "Nagad",
+            payoutDestination = "+8801811220099",
+            note = "Weekly bonus payout",
+            status = "pending",
+            createdAtMillis = nowMillis - 14_400_000L,
+            updatedAtMillis = nowMillis - 14_400_000L
+        ),
+        AgencyWithdrawalRequest(
+            id = "demo_awd_owner_1",
+            agencyId = "demo_agency_koko",
+            agencyName = "PARTY STAY AGENCY",
+            requesterUid = AuthConfig.DEMO_AGENCY_UID,
+            requesterName = "Tanim",
+            requesterPartyId = "544558867",
+            requestScope = "agency_owner_usd",
+            amountUsdCents = 5000L,
+            payoutMethod = "USDT (TRC20)",
+            payoutDestination = "TXyZ9...PartyAgency",
+            note = "November agency settlement",
+            status = "approved",
+            reviewedByUid = AuthConfig.DEMO_ADMIN_UID,
+            createdAtMillis = nowMillis - 5L * 86_400_000L,
+            updatedAtMillis = nowMillis - 4L * 86_400_000L
+        )
+    )
+
+    fun initialAgencyEarnings(nowMillis: Long = System.currentTimeMillis()): List<AgencyEarningsRecord> = listOf(
+        AgencyEarningsRecord(
+            id = "demo_aearn_1",
+            agencyId = "demo_agency_koko",
+            sourceHostUid = AuthConfig.DEMO_HOST_UID,
+            sourceHostName = "Nehal (Demo)",
+            sourceHostPartyId = "819812464",
+            periodLabel = "Current Cycle",
+            commissionPctApplied = 8,
+            amountUsdCents = 2667L,
+            note = "8% agency commission on 28,675 earned coins",
+            createdAtMillis = nowMillis - 86_400_000L
+        ),
+        AgencyEarningsRecord(
+            id = "demo_aearn_2",
+            agencyId = "demo_agency_koko",
+            sourceHostUid = "demo_user_pakhi",
+            sourceHostName = "Pakhi",
+            sourceHostPartyId = "821020850",
+            periodLabel = "Current Cycle",
+            commissionPctApplied = 6,
+            amountUsdCents = 1006L,
+            note = "6% agency commission on 14,420 earned coins",
+            createdAtMillis = nowMillis - 2L * 86_400_000L
+        ),
+        AgencyEarningsRecord(
+            id = "demo_aearn_3",
+            agencyId = "demo_agency_koko",
+            sourceHostUid = "demo_user_mim",
+            sourceHostName = "Mim",
+            sourceHostPartyId = "820155074",
+            periodLabel = "Previous Settlement",
+            commissionPctApplied = 4,
+            amountUsdCents = 416L,
+            note = "4% agency commission on 8,950 earned coins",
+            createdAtMillis = nowMillis - 10L * 86_400_000L
+        )
+    )
+
+    fun initialAgencyTransfers(nowMillis: Long = System.currentTimeMillis()): List<AgencyHostTransfer> = listOf(
+        AgencyHostTransfer(
+            id = "demo_xfr_1",
+            hostUid = "demo_user_mim",
+            hostName = "Mim",
+            hostPartyId = "820155074",
+            fromAgencyId = "demo_agency_koko",
+            fromAgencyName = "PARTY STAY AGENCY",
+            toAgencyId = "demo_agency_royal",
+            toAgencyName = "Golden Crown Media",
+            toAgencyCode = "778899110",
+            requestedByUid = AuthConfig.DEMO_AGENCY_UID,
+            reason = "Relocating to India/Regional weekend rotation",
+            status = "pending",
+            createdAtMillis = nowMillis - 24L * 3_600_000L,
+            updatedAtMillis = nowMillis - 24L * 3_600_000L
+        )
+    )
+
+    fun initialAgencyNotices(nowMillis: Long = System.currentTimeMillis()): List<AgencyNotice> = listOf(
+        AgencyNotice(
+            id = "demo_notice_koko_1",
+            agencyId = "demo_agency_koko",
+            authorUid = AuthConfig.DEMO_AGENCY_UID,
+            authorName = "Tanim",
+            title = "Weekly PK Glory Push — 8PM BST",
+            content = "All PARTY STAY AGENCY hosts please join Lounge 1 by 8:00 PM for double Glory points and monthly bonus qualification.",
+            pinned = true,
+            createdAtMillis = nowMillis - 48L * 3_600_000L,
+            updatedAtMillis = nowMillis - 48L * 3_600_000L
+        ),
+        AgencyNotice(
+            id = "demo_notice_koko_2",
+            agencyId = "demo_agency_koko",
+            authorUid = AuthConfig.DEMO_AGENCY_UID,
+            authorName = "Tanim",
+            title = "December Payout Schedule",
+            content = "Submit host withdrawal requests before Thursday 11:59 PM for same-week processing.",
+            pinned = false,
+            createdAtMillis = nowMillis - 12L * 3_600_000L,
+            updatedAtMillis = nowMillis - 12L * 3_600_000L
+        ),
+        AgencyNotice(
+            id = "demo_notice_dragon_1",
+            agencyId = "demo_agency_dragon",
+            authorUid = "demo_user_lin",
+            authorName = "Party Stay CN",
+            title = "Dragon Pulse Private Roster Briefing",
+            content = "Confidential Dragon Pulse agency internal briefing — never visible to other agencies.",
+            pinned = true,
+            createdAtMillis = nowMillis - 18L * 3_600_000L,
+            updatedAtMillis = nowMillis - 18L * 3_600_000L
         )
     )
 
@@ -1140,6 +1463,40 @@ object DemoSampleData {
             online = true,
             createdAtMillis = nowMillis - 80_000L,
             updatedAtMillis = nowMillis - 80_000L
+        )
+    )
+
+    fun initialDemoRoomAnnouncements(nowMillis: Long = System.currentTimeMillis()): List<RoomAnnouncement> =
+        initialDemoRooms().mapIndexed { idx, room ->
+            RoomAnnouncement(
+                id = "ann_${room.id}_1",
+                roomId = room.id,
+                authorUid = room.ownerId,
+                authorName = room.ownerName,
+                authorRole = "Owner",
+                authorAvatarKey = room.ownerAvatarKey,
+                message = room.announcement,
+                pinned = true,
+                createdAtMillis = nowMillis - (idx + 1) * 60_000L,
+                updatedAtMillis = nowMillis - (idx + 1) * 60_000L
+            )
+        }
+
+    fun initialDemoRoomKickLogs(nowMillis: Long = System.currentTimeMillis()): List<RoomKickLog> = listOf(
+        RoomKickLog(
+            id = "kick_demo_1",
+            roomId = "demo_room_royal",
+            actorUid = "demo_user_sadiya",
+            actorName = "Sadiya",
+            actorPartyId = "845990118",
+            actorAvatarKey = "fox_gold",
+            actorRole = "Admin",
+            targetUid = "demo_user_arjun",
+            targetName = "Aarav NP",
+            targetPartyId = "877001945",
+            targetAvatarKey = "royal_castle",
+            reason = "Mic check / room rules reminder",
+            createdAtMillis = nowMillis - 900_000L
         )
     )
 }

@@ -111,7 +111,8 @@ fun SocialHubScreen(
     onCreateFamily: (name: String, tagline: String) -> Unit,
     onJoinFamily: (Family) -> Unit,
     onOpenStore: () -> Unit,
-    onOpenUserProfile: (UserPublicProfile) -> Unit
+    onOpenUserProfile: (UserPublicProfile) -> Unit,
+    onOpenAgencyDashboard: () -> Unit = {}
 ) {
     var topSection by remember(initialSection) { mutableIntStateOf(initialSection) }
     var agencySubTab by remember { mutableIntStateOf(0) } // Overview, Host, Invite Agency, Myself
@@ -255,6 +256,21 @@ fun SocialHubScreen(
                         when (agencySubTab) {
                             0 -> {
                                 // Overview Tab matching Screenshot 1
+                                item {
+                                    Button(
+                                        onClick = onOpenAgencyDashboard,
+                                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = DeepNavyBg),
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("hub_open_agency_dashboard_button")
+                                    ) {
+                                        Icon(Icons.Filled.Business, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Open PARTY STAY Agency Dashboard", fontWeight = FontWeight.Bold)
+                                    }
+                                }
                                 item {
                                     AgencyHeaderCard(
                                         agency = ownAgency,

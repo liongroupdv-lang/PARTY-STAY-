@@ -849,6 +849,23 @@ class WalletAndHubRepository(
         }
     }
 
+    suspend fun fetchPublicProfileByUidOrPartyId(uidOrPartyId: String): UserPublicProfile? {
+        val clean = uidOrPartyId.trim()
+        if (clean.isEmpty()) return null
+        return try {
+            requireUserId()
+            val docSnap = db.collection("user_public").document(clean).get().await()
+            if (docSnap.exists()) {
+                return docSnap.toObject(UserPublicProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            }
+            findUserByExactPartyId(clean)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun updateUserCountry(country: CountryOption): Result<Unit> {
         return try {
             val uid = requireUserId()
@@ -1437,6 +1454,24 @@ class WalletAndHubRepository(
         }
     }
 
+    suspend fun adminSetUserPremium(targetUid: String, premiumActive: Boolean): Result<Unit> {
+        return try {
+            val actorUid = requireUserId()
+            if (!isActorAuthorizedAdmin(actorUid)) {
+                return Result.failure(SecurityException("Unauthorized: Admin access required."))
+            }
+            db.collection("user_public").document(targetUid)
+                .update(mapOf("premiumActive" to premiumActive, "updatedAt" to FieldValue.serverTimestamp()))
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "user_public/$targetUid")
+            Result.failure(e)
+        }
+    }
+
     suspend fun adminProcessWalletRequest(req: WalletRequest, approve: Boolean): Result<Unit> {
         return try {
             val adminUid = requireUserId()
@@ -1612,6 +1647,13 @@ class WalletAndHubRepository(
                     "vipTier" to tier.vipTier
                 )
             }
+            val serializedTiers = config.agencyCommissionTiers.map { tier ->
+                mapOf(
+                    "tierName" to tier.tierName.take(40),
+                    "minEarnedCoins" to tier.minEarnedCoins,
+                    "commissionPct" to tier.commissionPct.coerceIn(1, 100)
+                )
+            }
             db.collection("app_config").document("global")
                 .set(
                     mapOf(
@@ -1619,6 +1661,10 @@ class WalletAndHubRepository(
                         "bdtPerUsdCents" to config.bdtPerUsdCents,
                         "agencyHostCommissionPct" to config.agencyHostCommissionPct,
                         "agencyInviteCommissionPct" to config.agencyInviteCommissionPct,
+                        "agencyMinWithdrawalUsdCents" to config.agencyMinWithdrawalUsdCents,
+                        "agencyHostEligibilityMinLevel" to config.agencyHostEligibilityMinLevel,
+                        "agencyHostEligibilityMinWealthLevel" to config.agencyHostEligibilityMinWealthLevel,
+                        "agencyCommissionTiers" to serializedTiers,
                         "announcementTitle" to config.announcementTitle.take(120),
                         "announcementBody" to config.announcementBody.take(500),
                         "maintenanceMode" to config.maintenanceMode,

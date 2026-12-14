@@ -305,3 +305,248 @@ test('Admin catalog writes require admin privileges and block non-admins', async
     updatedAt: serverTimestamp()
   }));
 });
+
+test('Agency Notice Board enforces strict agencyId read and write isolation', async () => {
+  await assertSucceeds(setDoc(doc(aliceDb(), 'agencies', 'ag_alice'), {
+    name: 'Alice Agency',
+    ownerUid: 'alice_uid',
+    ownerName: 'Alice',
+    agencyCode: '111222333',
+    hostCount: 1,
+    subAgencyCount: 0,
+    totalBonusCoins: 0,
+    hostCommissionRate: 4,
+    inviteCommissionRate: 4,
+    monthlyGlory: 0,
+    verified: true,
+    discoverable: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(setDoc(doc(aliceDb(), 'agencies', 'ag_alice', 'notices', 'n1'), {
+    agencyId: 'ag_alice',
+    authorUid: 'alice_uid',
+    authorName: 'Alice',
+    title: 'Alice Private Notice',
+    content: 'Internal instructions for Alice Agency.',
+    pinned: true,
+    createdAtMillis: 1700000000000,
+    updatedAtMillis: 1700000000000
+  }));
+
+  // Bob (not a host or owner of ag_alice) cannot read or write ag_alice notices
+  await assertFails(getDocs(collection(bobDb(), 'agencies', 'ag_alice', 'notices')));
+  await assertFails(setDoc(doc(bobDb(), 'agencies', 'ag_alice', 'notices', 'n2'), {
+    agencyId: 'ag_alice',
+    authorUid: 'bob_uid',
+    authorName: 'Bob',
+    title: 'Injected Notice',
+    content: 'Unauthorized write',
+    pinned: false,
+    createdAtMillis: 1700000000000,
+    updatedAtMillis: 1700000000000
+  }));
+});
+
+test('Live Room enforces 40 seats (0..39), Seat 0 Owner lock, Announcements, Kick Logs, and Admin-only premiumActive', async () => {
+  await seedUser('alice_uid', '82111111', 'Alice');
+  await seedUser('bob_uid', '82222222', 'Bob');
+
+  await assertSucceeds(setDoc(doc(aliceDb(), 'rooms', 'room_40'), {
+    roomCode: '544558867',
+    ownerId: 'alice_uid',
+    ownerName: 'Alice',
+    ownerAvatarKey: 'fox_gold',
+    title: 'Party Stay Official',
+    announcement: 'Welcome to Party Stay!',
+    category: 'Party',
+    roomLevel: 180,
+    heatScore: 8500,
+    seatCount: 40,
+    backgroundTheme: 'royal_castle',
+    passwordProtected: false,
+    roomPassword: '',
+    onlineCount: 1,
+    active: true,
+    discoverable: true,
+    superAdminIds: [],
+    adminIds: [],
+    moderatorIds: [],
+    coHostIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  // Seat 0 created for Owner, Seat 40 rejected
+  await assertSucceeds(setDoc(doc(aliceDb(), 'rooms', 'room_40', 'seats', 'seat_0'), {
+    roomId: 'room_40',
+    seatNumber: 0,
+    occupantUid: 'alice_uid',
+    occupantName: 'Alice',
+    occupantAvatarKey: 'fox_gold',
+    occupantVipLevel: 0,
+    occupantBadge: '',
+    occupantFrameId: '',
+    muted: false,
+    locked: false,
+    speaking: false,
+    hostUid: 'alice_uid',
+    active: true,
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(setDoc(doc(aliceDb(), 'rooms', 'room_40', 'seats', 'seat_40'), {
+    roomId: 'room_40',
+    seatNumber: 40,
+    occupantUid: '',
+    occupantName: '',
+    occupantAvatarKey: 'fox_gold',
+    occupantVipLevel: 0,
+    occupantBadge: '',
+    occupantFrameId: '',
+    muted: false,
+    locked: false,
+    speaking: false,
+    hostUid: 'alice_uid',
+    active: true,
+    updatedAt: serverTimestamp()
+  }));
+
+  // While Alice occupies Seat 0, Bob cannot overwrite Seat 0
+  await assertFails(updateDoc(doc(bobDb(), 'rooms', 'room_40', 'seats', 'seat_0'), {
+    occupantUid: 'bob_uid',
+    occupantName: 'Bob',
+    updatedAt: serverTimestamp()
+  }));
+
+  // When Alice vacates Seat 0, eligible non-banned Bob CAN occupy Seat 0 while room ownerId stays Alice
+  await assertSucceeds(updateDoc(doc(aliceDb(), 'rooms', 'room_40', 'seats', 'seat_0'), {
+    occupantUid: '',
+    occupantName: '',
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(doc(bobDb(), 'rooms', 'room_40', 'seats', 'seat_0'), {
+    occupantUid: 'bob_uid',
+    occupantName: 'Bob',
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(bobDb(), 'rooms', 'room_40'), {
+    ownerId: 'bob_uid',
+    updatedAt: serverTimestamp()
+  }));
+
+  // Owner creates announcement; Bob cannot
+  await assertSucceeds(setDoc(doc(aliceDb(), 'rooms', 'room_40', 'announcements', 'ann_1'), {
+    roomId: 'room_40',
+    authorUid: 'alice_uid',
+    authorName: 'Alice',
+    authorRole: 'Owner',
+    message: 'Welcome to Party Stay ❤️',
+    createdAtMillis: 1700000000000,
+    updatedAtMillis: 1700000000000
+  }));
+  await assertFails(setDoc(doc(bobDb(), 'rooms', 'room_40', 'announcements', 'ann_2'), {
+    roomId: 'room_40',
+    authorUid: 'bob_uid',
+    authorName: 'Bob',
+    authorRole: 'Guest',
+    message: 'Hijacked',
+    createdAtMillis: 1700000000000,
+    updatedAtMillis: 1700000000000
+  }));
+
+  // Owner logs kick & permanent room ban; reason is immutable; Bob cannot spoof kick log or bypass ban
+  await assertSucceeds(setDoc(doc(aliceDb(), 'rooms', 'room_40', 'kick_logs', 'k_1'), {
+    roomId: 'room_40',
+    actorUid: 'alice_uid',
+    actorName: 'Alice',
+    actorPartyId: '82111111',
+    actorRole: 'Owner',
+    targetUid: 'bob_uid',
+    targetName: 'Bob',
+    targetPartyId: '82222222',
+    reason: 'Flooding mic',
+    status: 'ACTIVE',
+    unbannedByUid: '',
+    unbannedByName: '',
+    unbannedAtMillis: 0,
+    createdAtMillis: 1700000000000
+  }));
+  await assertSucceeds(setDoc(doc(aliceDb(), 'rooms', 'room_40', 'bans', 'bob_uid'), {
+    roomId: 'room_40',
+    userId: 'bob_uid',
+    targetName: 'Bob',
+    targetPartyId: '82222222',
+    kickedByUid: 'alice_uid',
+    kickedByName: 'Alice',
+    kickedByPartyId: '82111111',
+    kickedByRole: 'Owner',
+    reason: 'Flooding mic',
+    status: 'ACTIVE',
+    kickedAtMillis: 1700000000000,
+    unbannedByUid: '',
+    unbannedByName: '',
+    unbannedAtMillis: 0
+  }));
+  await assertFails(updateDoc(doc(aliceDb(), 'rooms', 'room_40', 'kick_logs', 'k_1'), {
+    reason: 'Edited reason'
+  }));
+  // Banned Bob cannot re-join participants or vacate/re-take seats until unbanned
+  await assertFails(setDoc(doc(bobDb(), 'rooms', 'room_40', 'participants', 'bob_uid'), {
+    roomId: 'room_40',
+    uid: 'bob_uid',
+    displayName: 'Bob',
+    partyId: '82222222',
+    blocked: false,
+    active: true,
+    joinedAt: serverTimestamp()
+  }));
+  // Owner unkicks Bob (ACTIVE -> INACTIVE) and Bob can join again
+  await assertSucceeds(updateDoc(doc(aliceDb(), 'rooms', 'room_40', 'bans', 'bob_uid'), {
+    status: 'INACTIVE',
+    unbannedByUid: 'alice_uid',
+    unbannedByName: 'Alice',
+    unbannedAtMillis: 1700000050000
+  }));
+  await assertSucceeds(updateDoc(doc(aliceDb(), 'rooms', 'room_40', 'kick_logs', 'k_1'), {
+    status: 'INACTIVE',
+    unbannedByUid: 'alice_uid',
+    unbannedByName: 'Alice',
+    unbannedAtMillis: 1700000050000
+  }));
+  await assertSucceeds(setDoc(doc(bobDb(), 'rooms', 'room_40', 'participants', 'bob_uid'), {
+    roomId: 'room_40',
+    uid: 'bob_uid',
+    displayName: 'Bob',
+    partyId: '82222222',
+    blocked: false,
+    active: true,
+    joinedAt: serverTimestamp()
+  }));
+
+  await assertFails(setDoc(doc(bobDb(), 'rooms', 'room_40', 'kick_logs', 'k_2'), {
+    roomId: 'room_40',
+    actorUid: 'bob_uid',
+    actorName: 'Bob',
+    actorPartyId: '82222222',
+    targetUid: 'alice_uid',
+    targetName: 'Alice',
+    targetPartyId: '82111111',
+    reason: 'Fake kick',
+    status: 'ACTIVE',
+    createdAtMillis: 1700000000000
+  }));
+
+  // Bob cannot self-grant premiumActive, Admin CAN set premiumActive
+  await assertFails(updateDoc(doc(bobDb(), 'user_public', 'bob_uid'), {
+    premiumActive: true,
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(doc(adminDb(), 'user_public', 'bob_uid'), {
+    premiumActive: true,
+    updatedAt: serverTimestamp()
+  }));
+});
+
+

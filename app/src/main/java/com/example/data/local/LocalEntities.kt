@@ -5,7 +5,15 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import com.example.data.model.Agency
+import com.example.data.model.AgencyCommissionTier
+import com.example.data.model.AgencyEarningsRecord
 import com.example.data.model.AgencyHost
+import com.example.data.model.AgencyHostRemoval
+import com.example.data.model.AgencyHostRequest
+import com.example.data.model.AgencyHostTransfer
+import com.example.data.model.AgencyInvitation
+import com.example.data.model.AgencyNotice
+import com.example.data.model.AgencyWithdrawalRequest
 import com.example.data.model.AppConfig
 import com.example.data.model.DiamondAuditLog
 import com.example.data.model.DiamondPackage
@@ -21,6 +29,9 @@ import com.example.data.model.OfflineSeller
 import com.example.data.model.PartyStayCatalogDefaults
 import com.example.data.model.PrivateChatMessage
 import com.example.data.model.PrivateChatThread
+import com.example.data.model.RoomAnnouncement
+import com.example.data.model.RoomBan
+import com.example.data.model.RoomKickLog
 import com.example.data.model.RoomMessage
 import com.example.data.model.RoomParticipant
 import com.example.data.model.RoomSeat
@@ -117,6 +128,37 @@ class PartyTypeConverters {
             if (parsed.size == 7) parsed.sortedBy { it.dayNumber } else PartyStayCatalogDefaults.defaultWelcomeRewards
         }.getOrDefault(PartyStayCatalogDefaults.defaultWelcomeRewards)
     }
+
+    @TypeConverter
+    fun fromAgencyCommissionTiers(list: List<AgencyCommissionTier>?): String {
+        val arr = JSONArray()
+        list?.forEach { tier ->
+            val obj = JSONObject()
+                .put("tierName", tier.tierName)
+                .put("minEarnedCoins", tier.minEarnedCoins)
+                .put("commissionPct", tier.commissionPct)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    @TypeConverter
+    fun toAgencyCommissionTiers(json: String?): List<AgencyCommissionTier> {
+        if (json.isNullOrBlank() || json == "[]") return PartyStayCatalogDefaults.defaultAgencyCommissionTiers
+        return runCatching {
+            val arr = JSONArray(json)
+            val parsed = (0 until arr.length()).mapNotNull { idx ->
+                val obj = arr.optJSONObject(idx) ?: return@mapNotNull null
+                AgencyCommissionTier(
+                    tierName = obj.optString("tierName", "Tier ${idx + 1}"),
+                    minEarnedCoins = obj.optLong("minEarnedCoins", 0L),
+                    commissionPct = obj.optInt("commissionPct", 4).coerceIn(1, 100)
+                )
+            }
+            parsed.ifEmpty { PartyStayCatalogDefaults.defaultAgencyCommissionTiers }
+                .sortedBy { it.minEarnedCoins }
+        }.getOrDefault(PartyStayCatalogDefaults.defaultAgencyCommissionTiers)
+    }
 }
 
 @Entity(tableName = "user_accounts")
@@ -158,6 +200,7 @@ data class UserProfileEntity(
     val wealthLevel: Int = 1,
     val charmLevel: Int = 1,
     val vipLevel: Int = 0,
+    val premiumActive: Boolean = false,
     val officialBadge: String = "",
     val agencyId: String = "",
     val agencyName: String = "",
@@ -185,13 +228,14 @@ data class UserProfileEntity(
 )
 data class VoiceRoomEntity(
     @PrimaryKey val id: String,
+    val roomCode: String = "",
     val ownerId: String = "",
     val ownerName: String = "",
     val ownerAvatarKey: String = "fox_gold",
     val roomAvatarUri: String = "",
     val roomCoverUri: String = "",
     val title: String = "",
-    val announcement: String = "",
+    val announcement: String = "Welcome to Party Stay ❤️\nBe respectful and enjoy the voice chat!",
     val category: String = "Party",
     val countryCode: String = "+880",
     val countryName: String = "Bangladesh",
@@ -199,14 +243,16 @@ data class VoiceRoomEntity(
     val roomLevel: Int = 1,
     val heatScore: Long = 100L,
     val backgroundTheme: String = "royal_castle",
-    val seatCount: Int = 16,
+    val seatCount: Int = 40,
     val passwordProtected: Boolean = false,
     val roomPassword: String = "",
     val onlineCount: Int = 1,
     val active: Boolean = true,
     val discoverable: Boolean = true,
     val coHostIds: List<String> = emptyList(),
+    val superAdminIds: List<String> = emptyList(),
     val adminIds: List<String> = emptyList(),
+    val moderatorIds: List<String> = emptyList(),
     val adminCanEditInfo: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis()
 )
@@ -223,14 +269,86 @@ data class RoomSeatEntity(
     val occupantUid: String = "",
     val occupantName: String = "",
     val occupantAvatarKey: String = "fox_gold",
+    val occupantAvatarUri: String = "",
     val occupantVipLevel: Int = 0,
+    val occupantIsPremium: Boolean = false,
     val occupantBadge: String = "",
     val occupantFrameId: String = "",
+    val occupantCountryFlag: String = "",
     val muted: Boolean = false,
     val locked: Boolean = false,
     val speaking: Boolean = false,
     val hostUid: String = "",
     val active: Boolean = true
+)
+
+@Entity(
+    tableName = "room_announcements",
+    indices = [Index(value = ["roomId"])]
+)
+data class RoomAnnouncementEntity(
+    @PrimaryKey val id: String,
+    val roomId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "Owner",
+    val authorAvatarKey: String = "fox_gold",
+    val authorAvatarUri: String = "",
+    val message: String = "",
+    val pinned: Boolean = true,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "room_kick_logs",
+    indices = [Index(value = ["roomId"])]
+)
+data class RoomKickLogEntity(
+    @PrimaryKey val id: String,
+    val roomId: String = "",
+    val actorUid: String = "",
+    val actorName: String = "",
+    val actorPartyId: String = "",
+    val actorAvatarKey: String = "fox_gold",
+    val actorAvatarUri: String = "",
+    val actorRole: String = "Admin",
+    val targetUid: String = "",
+    val targetName: String = "",
+    val targetPartyId: String = "",
+    val targetAvatarKey: String = "fox_gold",
+    val targetAvatarUri: String = "",
+    val reason: String = "Removed from voice room",
+    val status: String = "ACTIVE",
+    val unbannedByUid: String = "",
+    val unbannedByName: String = "",
+    val unbannedAtMillis: Long = 0L,
+    val createdAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "room_bans",
+    indices = [Index(value = ["roomId"]), Index(value = ["userId"])]
+)
+data class RoomBanEntity(
+    @PrimaryKey val compositeId: String,
+    val id: String = "",
+    val roomId: String = "",
+    val userId: String = "",
+    val targetName: String = "",
+    val targetPartyId: String = "",
+    val targetAvatarKey: String = "fox_gold",
+    val targetAvatarUri: String = "",
+    val kickedByUid: String = "",
+    val kickedByName: String = "",
+    val kickedByPartyId: String = "",
+    val kickedByRole: String = "Admin",
+    val reason: String = "Removed from voice room",
+    val status: String = "ACTIVE",
+    val kickedAtMillis: Long = 0L,
+    val unbannedByUid: String = "",
+    val unbannedByName: String = "",
+    val unbannedAtMillis: Long = 0L
 )
 
 @Entity(
@@ -385,12 +503,18 @@ data class AgencyEntity(
     val agencyCode: String = "",
     val countryFlag: String = "🇧🇩",
     val avatarKey: String = "neon_lounge",
+    val avatarUri: String = "",
+    val ownerContact: String = "",
+    val registeredAtMillis: Long = 0L,
+    val verificationStatus: String = "verified",
     val hostCount: Int = 0,
     val subAgencyCount: Int = 0,
     val totalBonusCoins: Long = 0L,
     val hostCommissionRate: Int = 4,
     val inviteCommissionRate: Int = 4,
     val monthlyGlory: Long = 0L,
+    val availableBalanceUsdCents: Long = 0L,
+    val totalCommissionEarnedUsdCents: Long = 0L,
     val verified: Boolean = false,
     val discoverable: Boolean = true
 )
@@ -406,10 +530,16 @@ data class AgencyHostEntity(
     val userId: String,
     val displayName: String = "",
     val partyId: String = "",
+    val avatarKey: String = "fox_gold",
+    val avatarUri: String = "",
     val hostLevel: Int = 1,
     val earnedCoins: Long = 0L,
+    val liveHours: Int = 0,
+    val monthlyTargetCoins: Long = 20_000L,
+    val online: Boolean = true,
     val status: String = "active",
-    val active: Boolean = true
+    val active: Boolean = true,
+    val removedAtMillis: Long = 0L
 )
 
 @Entity(tableName = "chat_threads")
@@ -468,6 +598,10 @@ data class AppConfigEntity(
     val bdtPerUsdCents: Long = 11765L,
     val agencyHostCommissionPct: Int = 4,
     val agencyInviteCommissionPct: Int = 4,
+    val agencyMinWithdrawalUsdCents: Long = 1000L,
+    val agencyHostEligibilityMinLevel: Int = 1,
+    val agencyHostEligibilityMinWealthLevel: Int = 1,
+    val agencyCommissionTiersJson: List<AgencyCommissionTier> = PartyStayCatalogDefaults.defaultAgencyCommissionTiers,
     val announcementTitle: String = "Happy to see you here!",
     val announcementBody: String = "Create your own Voice Room, browse countries & climb the Rankings!",
     val maintenanceMode: Boolean = false,
@@ -590,6 +724,139 @@ data class WelcomeRewardClaimEntity(
     val txId: String = ""
 )
 
+@Entity(
+    tableName = "agency_invitations",
+    indices = [Index(value = ["agencyId"]), Index(value = ["targetUid"])]
+)
+data class AgencyInvitationEntity(
+    @PrimaryKey val id: String,
+    val agencyId: String = "",
+    val agencyName: String = "",
+    val agencyCode: String = "",
+    val invitedByUid: String = "",
+    val targetUid: String = "",
+    val targetPartyId: String = "",
+    val targetName: String = "",
+    val targetAvatarKey: String = "fox_gold",
+    val note: String = "",
+    val status: String = "pending",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "agency_host_requests",
+    indices = [Index(value = ["agencyId"]), Index(value = ["applicantUid"])]
+)
+data class AgencyHostRequestEntity(
+    @PrimaryKey val id: String,
+    val agencyId: String = "",
+    val agencyName: String = "",
+    val applicantUid: String = "",
+    val applicantName: String = "",
+    val applicantPartyId: String = "",
+    val applicantAvatarKey: String = "fox_gold",
+    val applicantLevel: Int = 1,
+    val message: String = "",
+    val status: String = "pending",
+    val reviewedByUid: String = "",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "agency_withdrawal_requests",
+    indices = [Index(value = ["agencyId"]), Index(value = ["status"])]
+)
+data class AgencyWithdrawalRequestEntity(
+    @PrimaryKey val id: String,
+    val agencyId: String = "",
+    val agencyName: String = "",
+    val requesterUid: String = "",
+    val requesterName: String = "",
+    val requesterPartyId: String = "",
+    val requestScope: String = "agency_owner_usd",
+    val amountUsdCents: Long = 0L,
+    val payoutMethod: String = "USDT",
+    val payoutDestination: String = "",
+    val note: String = "",
+    val status: String = "pending",
+    val reviewedByUid: String = "",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "agency_earnings_records",
+    indices = [Index(value = ["agencyId"])]
+)
+data class AgencyEarningsRecordEntity(
+    @PrimaryKey val id: String,
+    val agencyId: String = "",
+    val sourceHostUid: String = "",
+    val sourceHostName: String = "",
+    val sourceHostPartyId: String = "",
+    val periodLabel: String = "",
+    val commissionPctApplied: Int = 4,
+    val amountUsdCents: Long = 0L,
+    val note: String = "",
+    val createdAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "agency_host_transfers",
+    indices = [Index(value = ["fromAgencyId"]), Index(value = ["toAgencyId"]), Index(value = ["hostUid"])]
+)
+data class AgencyHostTransferEntity(
+    @PrimaryKey val id: String,
+    val hostUid: String = "",
+    val hostName: String = "",
+    val hostPartyId: String = "",
+    val fromAgencyId: String = "",
+    val fromAgencyName: String = "",
+    val toAgencyId: String = "",
+    val toAgencyName: String = "",
+    val toAgencyCode: String = "",
+    val requestedByUid: String = "",
+    val reason: String = "",
+    val status: String = "pending",
+    val reviewedByUid: String = "",
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "agency_host_removals",
+    indices = [Index(value = ["agencyId"])]
+)
+data class AgencyHostRemovalEntity(
+    @PrimaryKey val id: String,
+    val agencyId: String = "",
+    val hostUid: String = "",
+    val hostName: String = "",
+    val hostPartyId: String = "",
+    val removedByUid: String = "",
+    val reason: String = "",
+    val preservedEarningsCoins: Long = 0L,
+    val createdAtMillis: Long = 0L
+)
+
+@Entity(
+    tableName = "agency_notices",
+    indices = [Index(value = ["agencyId"])]
+)
+data class AgencyNoticeEntity(
+    @PrimaryKey val id: String,
+    val agencyId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val title: String = "",
+    val content: String = "",
+    val pinned: Boolean = false,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
 // Mappers
 fun UserAccountEntity.toModel() = UserAccount(
     id = userId,
@@ -644,6 +911,7 @@ fun UserProfileEntity.toModel() = UserPublicProfile(
     wealthLevel = wealthLevel,
     charmLevel = charmLevel,
     vipLevel = vipLevel,
+    premiumActive = premiumActive,
     officialBadge = officialBadge,
     agencyId = agencyId,
     agencyName = agencyName,
@@ -682,6 +950,7 @@ fun UserPublicProfile.toEntity() = UserProfileEntity(
     wealthLevel = wealthLevel,
     charmLevel = charmLevel,
     vipLevel = vipLevel,
+    premiumActive = premiumActive,
     officialBadge = officialBadge,
     agencyId = agencyId,
     agencyName = agencyName,
@@ -705,6 +974,7 @@ fun UserPublicProfile.toEntity() = UserProfileEntity(
 
 fun VoiceRoomEntity.toModel() = VoiceRoom(
     id = id,
+    roomCode = roomCode,
     ownerId = ownerId,
     ownerName = ownerName,
     ownerAvatarKey = ownerAvatarKey,
@@ -726,12 +996,16 @@ fun VoiceRoomEntity.toModel() = VoiceRoom(
     active = active,
     discoverable = discoverable,
     coHostIds = coHostIds,
+    superAdminIds = superAdminIds,
     adminIds = adminIds,
-    adminCanEditInfo = adminCanEditInfo
+    moderatorIds = moderatorIds,
+    adminCanEditInfo = adminCanEditInfo,
+    createdAtMillis = createdAtMillis
 )
 
-fun VoiceRoom.toEntity(createdAtMillis: Long = System.currentTimeMillis()) = VoiceRoomEntity(
+fun VoiceRoom.toEntity(createdAtMillis: Long = this.createdAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis()) = VoiceRoomEntity(
     id = id,
+    roomCode = roomCode,
     ownerId = ownerId,
     ownerName = ownerName,
     ownerAvatarKey = ownerAvatarKey,
@@ -753,7 +1027,9 @@ fun VoiceRoom.toEntity(createdAtMillis: Long = System.currentTimeMillis()) = Voi
     active = active,
     discoverable = discoverable,
     coHostIds = coHostIds,
+    superAdminIds = superAdminIds,
     adminIds = adminIds,
+    moderatorIds = moderatorIds,
     adminCanEditInfo = adminCanEditInfo,
     createdAtMillis = createdAtMillis
 )
@@ -765,9 +1041,12 @@ fun RoomSeatEntity.toModel() = RoomSeat(
     occupantUid = occupantUid,
     occupantName = occupantName,
     occupantAvatarKey = occupantAvatarKey,
+    occupantAvatarUri = occupantAvatarUri,
     occupantVipLevel = occupantVipLevel,
+    occupantIsPremium = occupantIsPremium,
     occupantBadge = occupantBadge,
     occupantFrameId = occupantFrameId,
+    occupantCountryFlag = occupantCountryFlag,
     muted = muted,
     locked = locked,
     speaking = speaking,
@@ -783,14 +1062,130 @@ fun RoomSeat.toEntity() = RoomSeatEntity(
     occupantUid = occupantUid,
     occupantName = occupantName,
     occupantAvatarKey = occupantAvatarKey,
+    occupantAvatarUri = occupantAvatarUri,
     occupantVipLevel = occupantVipLevel,
+    occupantIsPremium = occupantIsPremium,
     occupantBadge = occupantBadge,
     occupantFrameId = occupantFrameId,
+    occupantCountryFlag = occupantCountryFlag,
     muted = muted,
     locked = locked,
     speaking = speaking,
     hostUid = hostUid,
     active = active
+)
+
+fun RoomAnnouncementEntity.toModel() = RoomAnnouncement(
+    id = id,
+    roomId = roomId,
+    authorUid = authorUid,
+    authorName = authorName,
+    authorRole = authorRole,
+    authorAvatarKey = authorAvatarKey,
+    authorAvatarUri = authorAvatarUri,
+    message = message,
+    pinned = pinned,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun RoomAnnouncement.toEntity() = RoomAnnouncementEntity(
+    id = id,
+    roomId = roomId,
+    authorUid = authorUid,
+    authorName = authorName,
+    authorRole = authorRole,
+    authorAvatarKey = authorAvatarKey,
+    authorAvatarUri = authorAvatarUri,
+    message = message,
+    pinned = pinned,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun RoomKickLogEntity.toModel() = RoomKickLog(
+    id = id,
+    roomId = roomId,
+    actorUid = actorUid,
+    actorName = actorName,
+    actorPartyId = actorPartyId,
+    actorAvatarKey = actorAvatarKey,
+    actorAvatarUri = actorAvatarUri,
+    actorRole = actorRole,
+    targetUid = targetUid,
+    targetName = targetName,
+    targetPartyId = targetPartyId,
+    targetAvatarKey = targetAvatarKey,
+    targetAvatarUri = targetAvatarUri,
+    reason = reason,
+    status = status,
+    unbannedByUid = unbannedByUid,
+    unbannedByName = unbannedByName,
+    unbannedAtMillis = unbannedAtMillis,
+    createdAtMillis = createdAtMillis
+)
+
+fun RoomKickLog.toEntity() = RoomKickLogEntity(
+    id = id,
+    roomId = roomId,
+    actorUid = actorUid,
+    actorName = actorName,
+    actorPartyId = actorPartyId,
+    actorAvatarKey = actorAvatarKey,
+    actorAvatarUri = actorAvatarUri,
+    actorRole = actorRole,
+    targetUid = targetUid,
+    targetName = targetName,
+    targetPartyId = targetPartyId,
+    targetAvatarKey = targetAvatarKey,
+    targetAvatarUri = targetAvatarUri,
+    reason = reason,
+    status = status,
+    unbannedByUid = unbannedByUid,
+    unbannedByName = unbannedByName,
+    unbannedAtMillis = unbannedAtMillis,
+    createdAtMillis = createdAtMillis
+)
+
+fun RoomBanEntity.toModel() = RoomBan(
+    id = id.ifBlank { userId },
+    roomId = roomId,
+    userId = userId,
+    targetName = targetName,
+    targetPartyId = targetPartyId,
+    targetAvatarKey = targetAvatarKey,
+    targetAvatarUri = targetAvatarUri,
+    kickedByUid = kickedByUid,
+    kickedByName = kickedByName,
+    kickedByPartyId = kickedByPartyId,
+    kickedByRole = kickedByRole,
+    reason = reason,
+    status = status,
+    kickedAtMillis = kickedAtMillis,
+    unbannedByUid = unbannedByUid,
+    unbannedByName = unbannedByName,
+    unbannedAtMillis = unbannedAtMillis
+)
+
+fun RoomBan.toEntity() = RoomBanEntity(
+    compositeId = "${roomId}::${userId}",
+    id = id.ifBlank { userId },
+    roomId = roomId,
+    userId = userId,
+    targetName = targetName,
+    targetPartyId = targetPartyId,
+    targetAvatarKey = targetAvatarKey,
+    targetAvatarUri = targetAvatarUri,
+    kickedByUid = kickedByUid,
+    kickedByName = kickedByName,
+    kickedByPartyId = kickedByPartyId,
+    kickedByRole = kickedByRole,
+    reason = reason,
+    status = status,
+    kickedAtMillis = kickedAtMillis,
+    unbannedByUid = unbannedByUid,
+    unbannedByName = unbannedByName,
+    unbannedAtMillis = unbannedAtMillis
 )
 
 fun RoomMessageEntity.toModel() = RoomMessage(
@@ -1025,12 +1420,18 @@ fun AgencyEntity.toModel() = Agency(
     agencyCode = agencyCode,
     countryFlag = countryFlag,
     avatarKey = avatarKey,
+    avatarUri = avatarUri,
+    ownerContact = ownerContact,
+    registeredAtMillis = registeredAtMillis,
+    verificationStatus = verificationStatus,
     hostCount = hostCount,
     subAgencyCount = subAgencyCount,
     totalBonusCoins = totalBonusCoins,
     hostCommissionRate = hostCommissionRate,
     inviteCommissionRate = inviteCommissionRate,
     monthlyGlory = monthlyGlory,
+    availableBalanceUsdCents = availableBalanceUsdCents,
+    totalCommissionEarnedUsdCents = totalCommissionEarnedUsdCents,
     verified = verified,
     discoverable = discoverable
 )
@@ -1043,12 +1444,18 @@ fun Agency.toEntity() = AgencyEntity(
     agencyCode = agencyCode,
     countryFlag = countryFlag,
     avatarKey = avatarKey,
+    avatarUri = avatarUri,
+    ownerContact = ownerContact,
+    registeredAtMillis = registeredAtMillis,
+    verificationStatus = verificationStatus,
     hostCount = hostCount,
     subAgencyCount = subAgencyCount,
     totalBonusCoins = totalBonusCoins,
     hostCommissionRate = hostCommissionRate,
     inviteCommissionRate = inviteCommissionRate,
     monthlyGlory = monthlyGlory,
+    availableBalanceUsdCents = availableBalanceUsdCents,
+    totalCommissionEarnedUsdCents = totalCommissionEarnedUsdCents,
     verified = verified,
     discoverable = discoverable
 )
@@ -1059,10 +1466,16 @@ fun AgencyHostEntity.toModel() = AgencyHost(
     userId = userId,
     displayName = displayName,
     partyId = partyId,
+    avatarKey = avatarKey,
+    avatarUri = avatarUri,
     hostLevel = hostLevel,
     earnedCoins = earnedCoins,
+    liveHours = liveHours,
+    monthlyTargetCoins = monthlyTargetCoins,
+    online = online,
     status = status,
-    active = active
+    active = active,
+    removedAtMillis = removedAtMillis
 )
 
 fun AgencyHost.toEntity() = AgencyHostEntity(
@@ -1072,10 +1485,16 @@ fun AgencyHost.toEntity() = AgencyHostEntity(
     userId = userId,
     displayName = displayName,
     partyId = partyId,
+    avatarKey = avatarKey,
+    avatarUri = avatarUri,
     hostLevel = hostLevel,
     earnedCoins = earnedCoins,
+    liveHours = liveHours,
+    monthlyTargetCoins = monthlyTargetCoins,
+    online = online,
     status = status,
-    active = active
+    active = active,
+    removedAtMillis = removedAtMillis
 )
 
 fun ChatThreadEntity.toModel() = PrivateChatThread(
@@ -1164,6 +1583,10 @@ fun AppConfigEntity.toModel() = AppConfig(
     bdtPerUsdCents = bdtPerUsdCents,
     agencyHostCommissionPct = agencyHostCommissionPct,
     agencyInviteCommissionPct = agencyInviteCommissionPct,
+    agencyMinWithdrawalUsdCents = agencyMinWithdrawalUsdCents,
+    agencyHostEligibilityMinLevel = agencyHostEligibilityMinLevel,
+    agencyHostEligibilityMinWealthLevel = agencyHostEligibilityMinWealthLevel,
+    agencyCommissionTiers = agencyCommissionTiersJson.ifEmpty { PartyStayCatalogDefaults.defaultAgencyCommissionTiers },
     announcementTitle = announcementTitle,
     announcementBody = announcementBody,
     maintenanceMode = maintenanceMode,
@@ -1176,6 +1599,10 @@ fun AppConfig.toEntity() = AppConfigEntity(
     bdtPerUsdCents = bdtPerUsdCents,
     agencyHostCommissionPct = agencyHostCommissionPct,
     agencyInviteCommissionPct = agencyInviteCommissionPct,
+    agencyMinWithdrawalUsdCents = agencyMinWithdrawalUsdCents,
+    agencyHostEligibilityMinLevel = agencyHostEligibilityMinLevel,
+    agencyHostEligibilityMinWealthLevel = agencyHostEligibilityMinWealthLevel,
+    agencyCommissionTiersJson = agencyCommissionTiers.ifEmpty { PartyStayCatalogDefaults.defaultAgencyCommissionTiers },
     announcementTitle = announcementTitle,
     announcementBody = announcementBody,
     maintenanceMode = maintenanceMode,
@@ -1369,4 +1796,214 @@ fun WelcomeRewardClaimRecord.toEntity() = WelcomeRewardClaimEntity(
     claimedAtMillis = claimedAtMillis,
     deviceInstallId = deviceInstallId,
     txId = txId
+)
+
+fun AgencyInvitationEntity.toModel() = AgencyInvitation(
+    id = id,
+    agencyId = agencyId,
+    agencyName = agencyName,
+    agencyCode = agencyCode,
+    invitedByUid = invitedByUid,
+    targetUid = targetUid,
+    targetPartyId = targetPartyId,
+    targetName = targetName,
+    targetAvatarKey = targetAvatarKey,
+    note = note,
+    status = status,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyInvitation.toEntity() = AgencyInvitationEntity(
+    id = id,
+    agencyId = agencyId,
+    agencyName = agencyName,
+    agencyCode = agencyCode,
+    invitedByUid = invitedByUid,
+    targetUid = targetUid,
+    targetPartyId = targetPartyId,
+    targetName = targetName,
+    targetAvatarKey = targetAvatarKey,
+    note = note,
+    status = status,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyHostRequestEntity.toModel() = AgencyHostRequest(
+    id = id,
+    agencyId = agencyId,
+    agencyName = agencyName,
+    applicantUid = applicantUid,
+    applicantName = applicantName,
+    applicantPartyId = applicantPartyId,
+    applicantAvatarKey = applicantAvatarKey,
+    applicantLevel = applicantLevel,
+    message = message,
+    status = status,
+    reviewedByUid = reviewedByUid,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyHostRequest.toEntity() = AgencyHostRequestEntity(
+    id = id,
+    agencyId = agencyId,
+    agencyName = agencyName,
+    applicantUid = applicantUid,
+    applicantName = applicantName,
+    applicantPartyId = applicantPartyId,
+    applicantAvatarKey = applicantAvatarKey,
+    applicantLevel = applicantLevel,
+    message = message,
+    status = status,
+    reviewedByUid = reviewedByUid,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyWithdrawalRequestEntity.toModel() = AgencyWithdrawalRequest(
+    id = id,
+    agencyId = agencyId,
+    agencyName = agencyName,
+    requesterUid = requesterUid,
+    requesterName = requesterName,
+    requesterPartyId = requesterPartyId,
+    requestScope = requestScope,
+    amountUsdCents = amountUsdCents,
+    payoutMethod = payoutMethod,
+    payoutDestination = payoutDestination,
+    note = note,
+    status = status,
+    reviewedByUid = reviewedByUid,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyWithdrawalRequest.toEntity() = AgencyWithdrawalRequestEntity(
+    id = id,
+    agencyId = agencyId,
+    agencyName = agencyName,
+    requesterUid = requesterUid,
+    requesterName = requesterName,
+    requesterPartyId = requesterPartyId,
+    requestScope = requestScope,
+    amountUsdCents = amountUsdCents,
+    payoutMethod = payoutMethod,
+    payoutDestination = payoutDestination,
+    note = note,
+    status = status,
+    reviewedByUid = reviewedByUid,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyEarningsRecordEntity.toModel() = AgencyEarningsRecord(
+    id = id,
+    agencyId = agencyId,
+    sourceHostUid = sourceHostUid,
+    sourceHostName = sourceHostName,
+    sourceHostPartyId = sourceHostPartyId,
+    periodLabel = periodLabel,
+    commissionPctApplied = commissionPctApplied,
+    amountUsdCents = amountUsdCents,
+    note = note,
+    createdAtMillis = createdAtMillis
+)
+
+fun AgencyEarningsRecord.toEntity() = AgencyEarningsRecordEntity(
+    id = id,
+    agencyId = agencyId,
+    sourceHostUid = sourceHostUid,
+    sourceHostName = sourceHostName,
+    sourceHostPartyId = sourceHostPartyId,
+    periodLabel = periodLabel,
+    commissionPctApplied = commissionPctApplied,
+    amountUsdCents = amountUsdCents,
+    note = note,
+    createdAtMillis = createdAtMillis
+)
+
+fun AgencyHostTransferEntity.toModel() = AgencyHostTransfer(
+    id = id,
+    hostUid = hostUid,
+    hostName = hostName,
+    hostPartyId = hostPartyId,
+    fromAgencyId = fromAgencyId,
+    fromAgencyName = fromAgencyName,
+    toAgencyId = toAgencyId,
+    toAgencyName = toAgencyName,
+    toAgencyCode = toAgencyCode,
+    requestedByUid = requestedByUid,
+    reason = reason,
+    status = status,
+    reviewedByUid = reviewedByUid,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyHostTransfer.toEntity() = AgencyHostTransferEntity(
+    id = id,
+    hostUid = hostUid,
+    hostName = hostName,
+    hostPartyId = hostPartyId,
+    fromAgencyId = fromAgencyId,
+    fromAgencyName = fromAgencyName,
+    toAgencyId = toAgencyId,
+    toAgencyName = toAgencyName,
+    toAgencyCode = toAgencyCode,
+    requestedByUid = requestedByUid,
+    reason = reason,
+    status = status,
+    reviewedByUid = reviewedByUid,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyHostRemovalEntity.toModel() = AgencyHostRemoval(
+    id = id,
+    agencyId = agencyId,
+    hostUid = hostUid,
+    hostName = hostName,
+    hostPartyId = hostPartyId,
+    removedByUid = removedByUid,
+    reason = reason,
+    preservedEarningsCoins = preservedEarningsCoins,
+    createdAtMillis = createdAtMillis
+)
+
+fun AgencyHostRemoval.toEntity() = AgencyHostRemovalEntity(
+    id = id,
+    agencyId = agencyId,
+    hostUid = hostUid,
+    hostName = hostName,
+    hostPartyId = hostPartyId,
+    removedByUid = removedByUid,
+    reason = reason,
+    preservedEarningsCoins = preservedEarningsCoins,
+    createdAtMillis = createdAtMillis
+)
+
+fun AgencyNoticeEntity.toModel() = AgencyNotice(
+    id = id,
+    agencyId = agencyId,
+    authorUid = authorUid,
+    authorName = authorName,
+    title = title,
+    content = content,
+    pinned = pinned,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+fun AgencyNotice.toEntity() = AgencyNoticeEntity(
+    id = id,
+    agencyId = agencyId,
+    authorUid = authorUid,
+    authorName = authorName,
+    title = title,
+    content = content,
+    pinned = pinned,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
 )

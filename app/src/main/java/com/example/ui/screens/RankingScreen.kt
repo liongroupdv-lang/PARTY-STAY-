@@ -112,7 +112,8 @@ fun RankingScreen(
     onBack: () -> Unit,
     onOpenUserProfile: (UserPublicProfile) -> Unit,
     onOpenRoom: (VoiceRoom) -> Unit,
-    onOpenAgencyHub: () -> Unit
+    onOpenAgencyHub: () -> Unit,
+    onOpenAgencyDashboard: () -> Unit = onOpenAgencyHub
 ) {
     var selectedCategory by remember { mutableStateOf(RankingCategory.GAME) }
 
@@ -307,6 +308,32 @@ fun RankingScreen(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            if (selectedCategory == RankingCategory.AGENCY) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = GoldPrimary.copy(alpha = 0.16f),
+                        border = BorderStroke(1.2.dp, GoldBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenAgencyDashboard() }
+                            .testTag("ranking_open_agency_dashboard_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.Business, contentDescription = null, tint = GoldPrimary, modifier = Modifier.size(20.dp))
+                                Text("Open PARTY STAY Agency Dashboard", style = MaterialTheme.typography.labelLarge, color = GoldBright, fontWeight = FontWeight.Bold)
+                            }
+                            Text("Open >", style = MaterialTheme.typography.labelMedium, color = CyanDiamond, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

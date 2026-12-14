@@ -176,7 +176,7 @@ fun CreateRoomScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Open a $selectedSeatCount-seat live audio room",
+                                text = "40 Seats (Seat 0 Owner + Seats 1–39)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = CyanDiamond
                             )
@@ -401,43 +401,24 @@ fun CreateRoomScreen(
                             colors = partyFieldColors()
                         )
 
-                        Text("Seat Capacity", style = MaterialTheme.typography.labelLarge, color = GoldBright, fontWeight = FontWeight.Bold)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Text("Seat Configuration", style = MaterialTheme.typography.labelLarge, color = GoldBright, fontWeight = FontWeight.Bold)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = NeonBlue.copy(alpha = 0.35f),
+                            border = BorderStroke(1.2.dp, NeonBlueGlow),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("create_room_fixed_40_seats")
                         ) {
-                            listOf(8, 16, 32, 40).forEach { count ->
-                                val selected = selectedSeatCount == count
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) NeonBlue.copy(alpha = 0.45f) else RoyalVelvet.copy(alpha = 0.6f),
-                                    border = BorderStroke(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) NeonBlueGlow else GlassBorder
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { selectedSeatCount = count }
-                                        .testTag("create_room_capacity_$count")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(vertical = 10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.EventSeat,
-                                            contentDescription = "$count seats",
-                                            tint = if (selected) GoldBright else TextSecondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "$count Seats",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) GoldBright else TextPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Filled.EventSeat, contentDescription = "40 seats", tint = GoldBright, modifier = Modifier.size(20.dp))
+                                Column {
+                                    Text("40 Seats (PARTY STAY Standard)", style = MaterialTheme.typography.labelLarge, color = GoldBright, fontWeight = FontWeight.Bold)
+                                    Text("Seat 0 = Owner Crown • Seats 1–39 = Guest Mics", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                                 }
                             }
                         }

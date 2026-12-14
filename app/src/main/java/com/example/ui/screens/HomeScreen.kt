@@ -34,17 +34,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddHome
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
@@ -69,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -95,7 +94,6 @@ import com.example.core.UiState
 import com.example.data.model.AppConfig
 import com.example.data.model.CountryOption
 import com.example.data.model.GlobalCountryCatalog
-import com.example.data.model.PartyStayCatalogDefaults
 import com.example.data.model.UserPublicProfile
 import com.example.data.model.VoiceRoom
 import com.example.data.model.WelcomeRewardProgress
@@ -111,13 +109,10 @@ import com.example.ui.theme.EmeraldLive
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.GoldBorder
 import com.example.ui.theme.GoldBright
-import com.example.ui.theme.GoldDeep
 import com.example.ui.theme.GoldPrimary
-import com.example.ui.theme.MagentaGlow
 import com.example.ui.theme.NeonBlue
 import com.example.ui.theme.NeonBlueBorder
 import com.example.ui.theme.NeonBlueGlow
-import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.RoyalVelvet
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -241,21 +236,22 @@ fun HomeScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(modifier = Modifier.size(62.dp)) {
+                        Box(modifier = Modifier.size(66.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .size(58.dp)
+                                    .size(62.dp)
                                     .align(Alignment.CenterStart)
                                     .clip(CircleShape)
                                     .background(
                                         Brush.radialGradient(
-                                            listOf(Color(0xFF3BF5FF), Color(0xFF0A43E2))
+                                            listOf(Color(0xFF47F6FF), Color(0xFF0A43E2), Color(0x0002083D))
                                         )
                                     )
-                                    .padding(2.dp)
+                                    .border(2.dp, Color(0xFF47F6FF).copy(alpha = 0.85f), CircleShape)
+                                    .padding(2.5.dp)
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.img_party_stay_fox_icon_1796667990725),
@@ -271,9 +267,9 @@ fun HomeScreen(
                                 contentDescription = null,
                                 tint = Color(0xFFFF45C2),
                                 modifier = Modifier
-                                    .size(18.dp)
+                                    .size(20.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = 2.dp)
+                                    .offset(x = 2.dp, y = 1.dp)
                             )
                         }
 
@@ -284,44 +280,44 @@ fun HomeScreen(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy((-3).dp)
+                                verticalArrangement = Arrangement.spacedBy((-4).dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.WorkspacePremium,
                                     contentDescription = "Party Stay Crown",
                                     tint = Color(0xFFFFD83B),
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = "PARTY",
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Black,
                                         fontStyle = FontStyle.Italic,
-                                        fontSize = 23.sp,
+                                        fontSize = 24.sp,
                                         letterSpacing = 0.8.sp,
                                         shadow = Shadow(
                                             color = Color(0xFF020C3B),
                                             offset = Offset(3f, 4f),
-                                            blurRadius = 4f
+                                            blurRadius = 5f
                                         )
                                     ),
-                                    color = Color(0xFFFFDC3A)
+                                    color = Color(0xFFFFE13A)
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
                                         text = "STAY",
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.Black,
                                             fontStyle = FontStyle.Italic,
-                                            fontSize = 20.sp,
+                                            fontSize = 21.sp,
                                             letterSpacing = 1.sp,
                                             shadow = Shadow(
                                                 color = Color(0xFF020C3B),
                                                 offset = Offset(3f, 4f),
-                                                blurRadius = 4f
+                                                blurRadius = 5f
                                             )
                                         ),
                                         color = Color.White
@@ -437,7 +433,7 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(26.dp),
                         color = Color.Transparent,
                         border = BorderStroke(2.dp, Color(0xFF47F6FF).copy(alpha = glowAlpha)),
                         modifier = Modifier.fillMaxWidth()
@@ -448,22 +444,22 @@ fun HomeScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(
-                                            Color(0xFF0A4CF2),
+                                            Color(0xFF0C56FF),
                                             Color(0xFF05248E),
-                                            Color(0xFF0732B5)
+                                            Color(0xFF0734BC)
                                         )
                                     )
                                 )
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             val allSelected = selectedCountryFilter == null
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
-                                        if (allSelected) Color(0xFF47F6FF).copy(alpha = 0.25f) else Color.Transparent
+                                        if (allSelected) Color(0xFF47F6FF).copy(alpha = 0.22f) else Color.Transparent
                                     )
                                     .then(
                                         if (allSelected) {
@@ -473,7 +469,7 @@ fun HomeScreen(
                                         }
                                     )
                                     .clickable { selectedCountryFilter = null }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                                     .testTag("country_filter_all"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -482,13 +478,13 @@ fun HomeScreen(
                                     imageVector = Icons.Filled.Public,
                                     contentDescription = "ALL Countries",
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "ALL",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color(0xFFFFDF38),
-                                    fontWeight = FontWeight.Black,
+                                    text = "All",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                    color = Color(0xFFFFE138),
+                                    fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1
                                 )
                             }
@@ -501,7 +497,7 @@ fun HomeScreen(
                                     .weight(1f)
                                     .testTag("country_flags_row"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 contentPadding = PaddingValues(horizontal = 4.dp)
                             ) {
                                 items(
@@ -510,60 +506,57 @@ fun HomeScreen(
                                 ) { country ->
                                     val isSelected = selectedCountryFilter?.isoCode?.equals(country.isoCode, ignoreCase = true) == true ||
                                         selectedCountryFilter?.name?.equals(country.name, ignoreCase = true) == true
-                                    Box(
-                                        modifier = Modifier
-                                            .size(31.dp)
-                                            .clip(CircleShape)
-                                            .then(
-                                                if (isSelected) {
-                                                    Modifier
-                                                        .background(GoldPrimary.copy(alpha = 0.34f))
-                                                        .border(2.dp, GoldBright, CircleShape)
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .clickable { selectedCountryFilter = country }
-                                            .semantics {
-                                                contentDescription = "${country.name} (${country.isoCode})"
-                                            }
-                                            .testTag("country_filter_${country.name}"),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        CountryFlagGraphic(
-                                            countryName = country.name,
-                                            fallbackEmoji = country.flag,
-                                            isoCode = country.isoCode,
-                                            shape = CircleShape,
-                                            modifier = Modifier.size(25.dp)
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .then(
+                                                    if (isSelected) {
+                                                        Modifier
+                                                            .background(GoldPrimary.copy(alpha = 0.32f))
+                                                            .border(1.8.dp, GoldBright, RoundedCornerShape(6.dp))
+                                                            .padding(2.dp)
+                                                    } else {
+                                                        Modifier.padding(1.dp)
+                                                    }
+                                                )
+                                                .clickable { selectedCountryFilter = country }
+                                                .semantics {
+                                                    contentDescription = "${country.name} (${country.isoCode})"
+                                                }
+                                                .testTag("country_filter_${country.name}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CountryFlagGraphic(
+                                                countryName = country.name,
+                                                fallbackEmoji = country.flag,
+                                                isoCode = country.isoCode,
+                                                shape = RoundedCornerShape(4.dp),
+                                                modifier = Modifier.size(width = 33.dp, height = 22.dp)
+                                            )
+                                        }
+                                        CountryBarDivider()
                                     }
                                 }
                             }
 
-                            CountryBarDivider()
-
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF1557F8).copy(alpha = 0.65f))
                                     .clickable { showMoreCountriesDialog = true }
-                                    .padding(horizontal = 7.dp, vertical = 5.dp)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                                     .testTag("country_filter_more"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Search,
+                                    imageVector = Icons.Filled.MoreHoriz,
                                     contentDescription = "Search All Countries",
-                                    tint = Color(0xFFFFDF38),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.KeyboardDoubleArrowRight,
-                                    contentDescription = "All Countries List",
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -1104,9 +1097,9 @@ private fun WelcomeWingedShowcaseBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(114.dp)
+            .height(126.dp)
             .clip(RoundedCornerShape(24.dp))
-            .border(2.5.dp, Color(0xFF00DFFF).copy(alpha = 0.85f * glowAlpha), RoundedCornerShape(24.dp))
+            .border(2.dp, Color(0xFF00DFFF).copy(alpha = 0.85f * glowAlpha), RoundedCornerShape(24.dp))
             .clickable { onOpenStore() }
     ) {
         Image(
@@ -1119,108 +1112,130 @@ private fun WelcomeWingedShowcaseBanner(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xDC170080),
-                            Color(0xCC0617A0),
-                            Color(0xDC3C008A)
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xC80928CC),
+                            Color(0xDC080D84),
+                            Color(0xEB04024B)
                         )
                     )
                 )
         )
         Canvas(modifier = Modifier.fillMaxSize()) {
+            // Sweeping golden angel wings left & right
             drawGoldenWingsPair(
-                leftCenter = Offset(size.width * 0.15f, size.height * 0.44f),
-                rightCenter = Offset(size.width * 0.85f, size.height * 0.44f),
-                wingSpan = size.width * 0.16f,
-                wingHeight = size.height * 0.64f,
-                alpha = 0.96f
+                leftCenter = Offset(size.width * 0.21f, size.height * 0.44f),
+                rightCenter = Offset(size.width * 0.79f, size.height * 0.44f),
+                wingSpan = size.width * 0.21f,
+                wingHeight = size.height * 0.78f,
+                alpha = 0.98f
             )
-            drawRoundRect(
-                color = Color(0x66C000FF),
-                cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
-                style = Stroke(width = 4.dp.toPx())
+            // Festive wrapped gift boxes bottom-left & bottom-right
+            drawFestiveGiftBox(
+                center = Offset(size.width * 0.085f, size.height * 0.77f),
+                boxWidth = 34.dp.toPx(),
+                boxHeight = 28.dp.toPx(),
+                bodyColors = listOf(Color(0xFFFF36B8), Color(0xFF9C1BFF)),
+                ribbonColor = Color(0xFFFFDF3B)
+            )
+            drawFestiveGiftBox(
+                center = Offset(size.width * 0.16f, size.height * 0.84f),
+                boxWidth = 22.dp.toPx(),
+                boxHeight = 19.dp.toPx(),
+                bodyColors = listOf(Color(0xFF39C8FF), Color(0xFF144CE6)),
+                ribbonColor = Color(0xFFFF66E0)
+            )
+            drawFestiveGiftBox(
+                center = Offset(size.width * 0.915f, size.height * 0.77f),
+                boxWidth = 34.dp.toPx(),
+                boxHeight = 28.dp.toPx(),
+                bodyColors = listOf(Color(0xFFFF36B8), Color(0xFF9C1BFF)),
+                ribbonColor = Color(0xFFFFDF3B)
+            )
+            drawFestiveGiftBox(
+                center = Offset(size.width * 0.84f, size.height * 0.84f),
+                boxWidth = 22.dp.toPx(),
+                boxHeight = 19.dp.toPx(),
+                bodyColors = listOf(Color(0xFF39C8FF), Color(0xFF144CE6)),
+                ribbonColor = Color(0xFFFF66E0)
+            )
+            // Glossy pink hearts in front of wings
+            drawGlossyPinkHeart(center = Offset(size.width * 0.19f, size.height * 0.41f), heartSize = 28.dp.toPx())
+            drawGlossyPinkHeart(center = Offset(size.width * 0.81f, size.height * 0.41f), heartSize = 28.dp.toPx())
+            // Golden curved notched ribbon under "Welcome"
+            val ribLeft = size.width * 0.17f
+            val ribRight = size.width * 0.83f
+            val ribTop = size.height * 0.56f
+            val ribBottom = size.height * 0.84f
+            val tailExtend = 18.dp.toPx()
+            val leftTail = Path().apply {
+                moveTo(ribLeft + 10.dp.toPx(), ribTop + 6.dp.toPx())
+                lineTo(ribLeft - tailExtend, ribTop + 4.dp.toPx())
+                lineTo(ribLeft - tailExtend * 0.5f, (ribTop + ribBottom) * 0.5f + 2.dp.toPx())
+                lineTo(ribLeft - tailExtend, ribBottom + 4.dp.toPx())
+                lineTo(ribLeft + 10.dp.toPx(), ribBottom + 2.dp.toPx())
+                close()
+            }
+            val rightTail = Path().apply {
+                moveTo(ribRight - 10.dp.toPx(), ribTop + 6.dp.toPx())
+                lineTo(ribRight + tailExtend, ribTop + 4.dp.toPx())
+                lineTo(ribRight + tailExtend * 0.5f, (ribTop + ribBottom) * 0.5f + 2.dp.toPx())
+                lineTo(ribRight + tailExtend, ribBottom + 4.dp.toPx())
+                lineTo(ribRight - 10.dp.toPx(), ribBottom + 2.dp.toPx())
+                close()
+            }
+            drawPath(leftTail, Color(0xFFD47B00))
+            drawPath(rightTail, Color(0xFFD47B00))
+            val ribbonBody = Path().apply {
+                moveTo(ribLeft, ribTop)
+                quadraticTo(size.width * 0.5f, ribTop - 6.dp.toPx(), ribRight, ribTop)
+                lineTo(ribRight, ribBottom)
+                quadraticTo(size.width * 0.5f, ribBottom - 5.dp.toPx(), ribLeft, ribBottom)
+                close()
+            }
+            drawPath(
+                path = ribbonBody,
+                brush = Brush.horizontalGradient(
+                    listOf(Color(0xFFFFB700), Color(0xFFFFEE33), Color(0xFFFFB700))
+                )
+            )
+            drawPath(
+                path = ribbonBody,
+                color = Color(0xFFFFF89A),
+                style = Stroke(width = 1.6.dp.toPx())
             )
         }
-
-        Icon(
-            imageVector = Icons.Filled.Favorite,
-            contentDescription = null,
-            tint = Color(0xFFFF34D9),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 50.dp, bottom = 14.dp)
-                .size(26.dp)
-        )
-        Icon(
-            imageVector = Icons.Filled.Favorite,
-            contentDescription = null,
-            tint = Color(0xFFFF34D9),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 50.dp, bottom = 14.dp)
-                .size(26.dp)
-        )
-        Icon(
-            imageVector = Icons.Filled.CardGiftcard,
-            contentDescription = null,
-            tint = Color(0xFFFF4ED8),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 14.dp, bottom = 8.dp)
-                .size(25.dp)
-        )
-        Icon(
-            imageVector = Icons.Filled.CardGiftcard,
-            contentDescription = null,
-            tint = Color(0xFF00E5FF),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 8.dp)
-                .size(25.dp)
-        )
 
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "Welcome",
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
-                    fontSize = 33.sp,
+                    fontSize = 36.sp,
                     shadow = Shadow(
-                        color = Color(0xFF7D1B00),
+                        color = Color(0xFF7D2400),
                         offset = Offset(3f, 4f),
                         blurRadius = 6f
                     )
                 ),
-                color = Color(0xFFFFE331)
+                color = Color(0xFFFFEA38)
             )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFFFFB900), Color(0xFFFFF000), Color(0xFFFFB900))
-                        )
-                    )
-                    .border(2.dp, Color(0xFFFFDF27), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 18.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color(0xFF092B9C),
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                color = Color(0xFF062696),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
 
         Surface(
@@ -1229,7 +1244,7 @@ private fun WelcomeWingedShowcaseBanner(
             border = BorderStroke(1.dp, GoldBorder),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(8.dp)
+                .padding(7.dp)
                 .clickable { onOpenStore() }
                 .testTag("home_store_button")
         ) {
@@ -1237,7 +1252,7 @@ private fun WelcomeWingedShowcaseBanner(
                 imageVector = Icons.Filled.Storefront,
                 contentDescription = "Gift Store",
                 tint = GoldPrimary,
-                modifier = Modifier.padding(5.dp).size(14.dp)
+                modifier = Modifier.padding(5.dp).size(13.dp)
             )
         }
     }
@@ -1315,7 +1330,7 @@ private fun RankedOrnateRoomCard(
 ) {
     val cardPulseTransition = rememberInfiniteTransition(label = "room_card_live_pulse")
     val livePulse by cardPulseTransition.animateFloat(
-        initialValue = 0.72f,
+        initialValue = 0.74f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1150, easing = FastOutSlowInEasing),
@@ -1325,10 +1340,10 @@ private fun RankedOrnateRoomCard(
     )
     val isTopFive = rank in 1..5
     val cardBorderBrush = when (rank) {
-        1 -> Brush.linearGradient(listOf(Color(0xFFFFEC6E), Color(0xFFFF9800), Color(0xFFFF2E93), Color(0xFFFFE869)))
+        1 -> Brush.linearGradient(listOf(Color(0xFFFFF07C), Color(0xFFFF9800), Color(0xFFFF2E93), Color(0xFFFFE869)))
         2 -> Brush.linearGradient(listOf(Color(0xFFFF4CE8), Color(0xFF9C3BFF), Color(0xFF75EAFF), Color(0xFFFF72F2)))
         3 -> Brush.linearGradient(listOf(Color(0xFFFF7AF4), Color(0xFFFFA95E), Color(0xFFB443FF), Color(0xFFFF52EC)))
-        4 -> Brush.linearGradient(listOf(Color(0xFF00E5FF), Color(0xFF2979FF), Color(0xFF88F7FF), Color(0xFF00B0FF)))
+        4 -> Brush.linearGradient(listOf(Color(0xFF00E5FF), Color(0xFF5D9BFF), Color(0xFFFF75EE), Color(0xFFFFDF4D)))
         5 -> Brush.linearGradient(listOf(Color(0xFF00FFB2), Color(0xFF00C4FF), Color(0xFFFFE14D), Color(0xFF00E699)))
         else -> Brush.linearGradient(listOf(Color(0xFF1F6BFF), Color(0xFF0B3BC7), Color(0xFF47A6FF)))
     }
@@ -1341,10 +1356,10 @@ private fun RankedOrnateRoomCard(
         else -> Color(0xFF47A6FF)
     }
     val dpRingBrush = when (rank) {
-        1 -> Brush.sweepGradient(listOf(Color(0xFFFFF176), Color(0xFFFF9100), Color(0xFFFF4081), Color(0xFFFFF176)))
-        2 -> Brush.sweepGradient(listOf(Color(0xFFFF5CE8), Color(0xFF75EAFF), Color(0xFF8C3DFF), Color(0xFFFF5CE8)))
-        3 -> Brush.sweepGradient(listOf(Color(0xFFFFA95E), Color(0xFFFF43EC), Color(0xFFFFE082), Color(0xFFFFA95E)))
-        4 -> Brush.sweepGradient(listOf(Color(0xFF00E5FF), Color(0xFF2979FF), Color(0xFF84FFFF), Color(0xFF00E5FF)))
+        1 -> Brush.sweepGradient(listOf(Color(0xFFFFF58A), Color(0xFFFFA000), Color(0xFF66EFFF), Color(0xFFFFF58A)))
+        2 -> Brush.sweepGradient(listOf(Color(0xFFB5F4FF), Color(0xFFFF5CE8), Color(0xFF75EAFF), Color(0xFFB5F4FF)))
+        3 -> Brush.sweepGradient(listOf(Color(0xFFFFC166), Color(0xFFFF43EC), Color(0xFFFFE082), Color(0xFFFFC166)))
+        4 -> Brush.sweepGradient(listOf(Color(0xFFA6F8FF), Color(0xFF2979FF), Color(0xFFFFD84D), Color(0xFFA6F8FF)))
         5 -> Brush.sweepGradient(listOf(Color(0xFF00FFB2), Color(0xFFFFE14D), Color(0xFF00B8FF), Color(0xFF00FFB2)))
         else -> Brush.linearGradient(listOf(Color(0xFF47A6FF), Color(0xFF1B5CFF)))
     }
@@ -1356,32 +1371,24 @@ private fun RankedOrnateRoomCard(
         5 -> Color(0xFF00FFB2)
         else -> Color(0xFF2A88FF)
     }
-    val crownMedalBrush = when (rank) {
-        1 -> Brush.radialGradient(listOf(Color(0xFFFFF57B), Color(0xFFFF9C00), Color(0xFFA62900)))
-        2 -> Brush.radialGradient(listOf(Color(0xFFFFB8F8), Color(0xFFD52BFF), Color(0xFF560099)))
-        3 -> Brush.radialGradient(listOf(Color(0xFFFFD199), Color(0xFFE65100), Color(0xFF6E1740)))
-        4 -> Brush.radialGradient(listOf(Color(0xFF9DF8FF), Color(0xFF008CFF), Color(0xFF02267D)))
-        5 -> Brush.radialGradient(listOf(Color(0xFFA8FFE4), Color(0xFF00B87A), Color(0xFF004D40)))
-        else -> Brush.radialGradient(listOf(Color(0xFF5FA8FF), Color(0xFF1442B8)))
-    }
 
     Box(
         modifier = modifier
-            .padding(top = 14.dp)
+            .padding(top = 18.dp)
             .clickable { onClick() }
             .testTag("room_card_${room.id}")
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = Color(0xFF13005D),
             border = BorderStroke(
-                width = if (isTopFive) (3.4.dp) else 2.dp,
+                width = if (isTopFive) 3.2.dp else 2.dp,
                 brush = cardBorderBrush
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    alpha = if (room.active) 0.94f + 0.06f * livePulse else 0.88f
+                    alpha = if (room.active) 0.95f + 0.05f * livePulse else 0.88f
                 }
                 .then(
                     if (isTopFive) Modifier.testTag("room_top_frame_$rank") else Modifier
@@ -1394,9 +1401,9 @@ private fun RankedOrnateRoomCard(
                         Brush.radialGradient(
                             colors = if (isTopFive) {
                                 listOf(
-                                    Color(0xFF64DFFF),
-                                    Color(0xFF1235A8),
-                                    Color(0xFF13005D)
+                                    Color(0xFF74E8FF),
+                                    Color(0xFF163DB8),
+                                    Color(0xFF160066)
                                 )
                             } else {
                                 listOf(
@@ -1411,88 +1418,44 @@ private fun RankedOrnateRoomCard(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(152.dp)
+                        .height(158.dp)
                 ) {
                     if (isTopFive) {
                         // Luxury inner double-beveled ornate filigree frame for Top 1–5 cards
                         val inset = 6.dp.toPx()
                         drawRoundRect(
-                            color = cornerGemColor.copy(alpha = 0.52f * livePulse),
+                            color = cornerGemColor.copy(alpha = 0.62f * livePulse),
                             topLeft = Offset(inset, inset),
-                            size = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f),
-                            cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
+                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                            cornerRadius = CornerRadius(19.dp.toPx(), 19.dp.toPx()),
                             style = Stroke(width = 1.6.dp.toPx())
                         )
-                        // Corner jewel accents & curved filigree arcs for Top 1–5
-                        val cornerRadiusPx = 18.dp.toPx()
-                        val corners = listOf(
-                            Offset(14.dp.toPx(), 14.dp.toPx()),
-                            Offset(size.width - 14.dp.toPx(), 14.dp.toPx()),
-                            Offset(14.dp.toPx(), size.height - 14.dp.toPx()),
-                            Offset(size.width - 14.dp.toPx(), size.height - 14.dp.toPx())
-                        )
-                        corners.forEach { c ->
-                            drawCircle(
-                                color = cornerGemColor.copy(alpha = 0.30f * livePulse),
-                                radius = cornerRadiusPx * 0.55f,
-                                center = c
-                            )
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.72f * livePulse),
-                                radius = 2.4.dp.toPx(),
-                                center = c
-                            )
-                        }
+                        // Luminous golden wings sweeping outward around the room avatar
                         drawGoldenWingsPair(
-                            leftCenter = Offset(size.width * 0.20f, size.height * 0.46f),
-                            rightCenter = Offset(size.width * 0.80f, size.height * 0.46f),
-                            wingSpan = size.width * 0.22f,
-                            wingHeight = size.height * 0.56f,
-                            alpha = 0.94f
+                            leftCenter = Offset(size.width * 0.19f, size.height * 0.44f),
+                            rightCenter = Offset(size.width * 0.81f, size.height * 0.44f),
+                            wingSpan = size.width * 0.25f,
+                            wingHeight = size.height * 0.60f,
+                            alpha = 0.96f
                         )
+                        // Top corner pink glossy hearts (left placed below LIVE pill)
+                        drawGlossyPinkHeart(center = Offset(size.width * 0.12f, size.height * 0.27f), heartSize = 14.dp.toPx())
+                        drawGlossyPinkHeart(center = Offset(size.width * 0.86f, size.height * 0.14f), heartSize = 14.dp.toPx())
+                        // Bottom corner floral rose medallions + golden sparkle stars matching reference
+                        drawCornerRoseCluster(center = Offset(size.width * 0.12f, size.height * 0.72f), accent = Color(0xFFFF40C8))
+                        drawCornerRoseCluster(center = Offset(size.width * 0.88f, size.height * 0.72f), accent = Color(0xFFFF40C8))
                     }
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(
-                                (if (isTopFive) Color(0xFF75EAFF) else Color(0xFF4CA8FF)).copy(alpha = 0.48f),
+                                (if (isTopFive) Color(0xFF8EF4FF) else Color(0xFF4CA8FF)).copy(alpha = 0.52f),
                                 Color.Transparent
                             ),
-                            center = Offset(size.width * 0.5f, size.height * 0.45f),
-                            radius = size.width * 0.42f
+                            center = Offset(size.width * 0.5f, size.height * 0.44f),
+                            radius = size.width * 0.44f
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.45f),
-                        radius = size.width * 0.42f
-                    )
-                }
-
-                if (isTopFive) {
-                    // Ornate corner hearts & stars on Top 1–5 framed cards
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = null,
-                        tint = Color(0xFFFF43EC),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(16.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = cornerGemColor,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 8.dp, bottom = 38.dp)
-                            .size(15.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = Color(0xFFFFDF35),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 8.dp, bottom = 38.dp)
-                            .size(15.dp)
+                        center = Offset(size.width * 0.5f, size.height * 0.44f),
+                        radius = size.width * 0.44f
                     )
                 }
 
@@ -1503,7 +1466,7 @@ private fun RankedOrnateRoomCard(
                         tint = GoldBright,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 28.dp, end = 8.dp)
+                            .padding(top = 26.dp, end = 8.dp)
                             .size(13.dp)
                     )
                 }
@@ -1522,7 +1485,7 @@ private fun RankedOrnateRoomCard(
                         accentColor = liveAccent,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(top = 8.dp, start = 8.dp)
+                            .padding(top = 7.dp, start = 7.dp)
                             .testTag("room_live_badge_${room.id}")
                     )
                 }
@@ -1536,15 +1499,15 @@ private fun RankedOrnateRoomCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(94.dp)
+                            .size(96.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
-                                    listOf(Color(0xFFD5FAFF), Color(0xFF76BFFF), Color(0xFF1726A0))
+                                    listOf(Color(0xFFE0FCFF), Color(0xFF83D0FF), Color(0xFF14249E))
                                 )
                             )
                             .border(
-                                width = if (isTopFive) 4.dp else 2.5.dp,
+                                width = if (isTopFive) 3.8.dp else 2.5.dp,
                                 brush = dpRingBrush,
                                 shape = CircleShape
                             )
@@ -1556,13 +1519,13 @@ private fun RankedOrnateRoomCard(
                             avatarKey = room.ownerAvatarKey,
                             frameId = if (isTopFive) "frame_royal_gold" else "frame_neon_fox",
                             vipLevel = if (isTopFive) (6 - rank).coerceAtLeast(1) else room.roomLevel,
-                            size = 84.dp,
+                            size = 86.dp,
                             isSpeaking = false,
                             contentDescription = "${room.title} Room DP"
                         )
                     }
 
-                    // Overlapping Neon-Blue / Pink Nameplate Pill with Flag + Room Title
+                    // Overlapping Neon-Blue Nameplate Pill with Flag + Room Title
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = Color.Transparent,
@@ -1576,7 +1539,7 @@ private fun RankedOrnateRoomCard(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color(0xFF1235CB), Color(0xFF02084D))
+                                        listOf(Color(0xFF1547E8), Color(0xFF030A59))
                                     )
                                 )
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1592,13 +1555,13 @@ private fun RankedOrnateRoomCard(
                                 countryName = room.countryName.ifBlank { resolvedRoomCountry.name },
                                 fallbackEmoji = resolvedRoomCountry.flag,
                                 isoCode = resolvedRoomCountry.isoCode,
-                                modifier = Modifier.size(width = 24.dp, height = 16.dp)
+                                modifier = Modifier.size(width = 26.dp, height = 17.dp)
                             )
                             Text(
                                 text = room.title,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                                 color = Color.White,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
@@ -1610,42 +1573,91 @@ private fun RankedOrnateRoomCard(
             }
         }
 
-        // Top-Center Golden Crown Rank Crest for Top 1–5 (clean pill for 6+)
+        // Top-Center Royal Crown Rank Crest with Numeral Badge for Top 1–5
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = (-12).dp),
+                .offset(y = (-16).dp),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(crownMedalBrush)
-                    .border(
-                        width = if (isTopFive) 2.2.dp else 1.4.dp,
-                        color = if (isTopFive) Color(0xFFFFDF35) else Color(0xFF75EAFF),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = if (isTopFive) 11.dp else 9.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+            if (isTopFive) {
+                Box(
+                    modifier = Modifier.size(width = 64.dp, height = 38.dp),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    if (isTopFive) {
-                        Icon(
-                            imageVector = Icons.Filled.WorkspacePremium,
-                            contentDescription = "Top $rank Frame",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val crown = Path().apply {
+                            moveTo(w * 0.14f, h * 0.88f)
+                            lineTo(w * 0.06f, h * 0.28f)
+                            lineTo(w * 0.30f, h * 0.50f)
+                            lineTo(w * 0.50f, h * 0.08f)
+                            lineTo(w * 0.70f, h * 0.50f)
+                            lineTo(w * 0.94f, h * 0.28f)
+                            lineTo(w * 0.86f, h * 0.88f)
+                            close()
+                        }
+                        drawPath(
+                            path = crown,
+                            brush = Brush.verticalGradient(
+                                listOf(Color(0xFFFFF58A), Color(0xFFFFAA00), Color(0xFFC95A00))
+                            )
+                        )
+                        drawPath(
+                            path = crown,
+                            color = Color(0xFFFFF8B8),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                        drawCircle(Color(0xFFFF2F7D), radius = 2.6.dp.toPx(), center = Offset(w * 0.06f, h * 0.26f))
+                        drawCircle(Color(0xFF00E5FF), radius = 3.2.dp.toPx(), center = Offset(w * 0.50f, h * 0.09f))
+                        drawCircle(Color(0xFFFF2F7D), radius = 2.6.dp.toPx(), center = Offset(w * 0.94f, h * 0.26f))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 2.dp)
+                            .size(23.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(
+                                        Color(0xFFFFD84D),
+                                        when (rank) {
+                                            1 -> Color(0xFFC62800)
+                                            2 -> Color(0xFF6A1B9A)
+                                            3 -> Color(0xFFB71C1C)
+                                            4 -> Color(0xFF0D47A1)
+                                            else -> Color(0xFF00695C)
+                                        }
+                                    )
+                                )
+                            )
+                            .border(1.6.dp, Color(0xFFFFF176), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$rank",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 13.sp,
+                                shadow = Shadow(color = Color.Black, offset = Offset(1f, 1.5f), blurRadius = 2f)
+                            ),
+                            color = Color.White,
+                            fontWeight = FontWeight.Black
                         )
                     }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.radialGradient(listOf(Color(0xFF5FA8FF), Color(0xFF1442B8))))
+                        .border(1.4.dp, Color(0xFF75EAFF), RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = if (isTopFive) "TOP $rank" else "#$rank",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            shadow = Shadow(color = Color(0xFF4A1200), offset = Offset(1f, 2f), blurRadius = 2f)
-                        ),
+                        text = "#$rank",
+                        style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         fontWeight = FontWeight.Black
                     )
@@ -1662,22 +1674,28 @@ private fun DrawScope.drawGoldenWingsPair(
     wingHeight: Float,
     alpha: Float
 ) {
-    val featherBrush = Brush.linearGradient(
+    val outerBrush = Brush.linearGradient(
         listOf(
-            Color(0xFFFFEC6E).copy(alpha = alpha),
-            GoldDeep.copy(alpha = alpha * 0.78f),
-            Color(0xFFFF4CC8).copy(alpha = alpha * 0.45f)
+            Color(0xFFFFF59D).copy(alpha = alpha),
+            Color(0xFFFFC107).copy(alpha = alpha * 0.92f),
+            Color(0xFFFF7043).copy(alpha = alpha * 0.65f)
+        )
+    )
+    val innerHighlight = Brush.linearGradient(
+        listOf(
+            Color(0xFFFFFDE7).copy(alpha = alpha * 0.85f),
+            Color(0xFFFFE082).copy(alpha = alpha * 0.55f)
         )
     )
     listOf(-1f to leftCenter, 1f to rightCenter).forEach { (dir, c) ->
-        for (i in 0..4) {
-            val spreadY = (i - 2f) * (wingHeight * 0.18f)
-            val reachX = dir * wingSpan * (1.05f - i * 0.12f)
+        for (i in 0..5) {
+            val spreadY = (i - 2.3f) * (wingHeight * 0.16f)
+            val reachX = dir * wingSpan * (1.12f - i * 0.11f)
             val path = Path().apply {
-                moveTo(c.x, c.y + spreadY * 0.25f)
+                moveTo(c.x, c.y + spreadY * 0.22f)
                 quadraticTo(
-                    c.x + reachX * 0.62f,
-                    c.y + spreadY - wingHeight * 0.2f,
+                    c.x + reachX * 0.65f,
+                    c.y + spreadY - wingHeight * 0.22f,
                     c.x + reachX,
                     c.y + spreadY
                 )
@@ -1685,13 +1703,120 @@ private fun DrawScope.drawGoldenWingsPair(
                     c.x + reachX * 0.48f,
                     c.y + spreadY + wingHeight * 0.11f,
                     c.x,
-                    c.y + spreadY * 0.55f
+                    c.y + spreadY * 0.52f
                 )
                 close()
             }
-            drawPath(path = path, brush = featherBrush)
+            drawPath(path = path, brush = outerBrush)
+            if (i < 4) {
+                val innerPath = Path().apply {
+                    moveTo(c.x, c.y + spreadY * 0.26f)
+                    quadraticTo(
+                        c.x + reachX * 0.45f,
+                        c.y + spreadY - wingHeight * 0.14f,
+                        c.x + reachX * 0.72f,
+                        c.y + spreadY
+                    )
+                    quadraticTo(
+                        c.x + reachX * 0.35f,
+                        c.y + spreadY + wingHeight * 0.06f,
+                        c.x,
+                        c.y + spreadY * 0.46f
+                    )
+                    close()
+                }
+                drawPath(path = innerPath, brush = innerHighlight)
+            }
         }
     }
+}
+
+private fun DrawScope.drawGlossyPinkHeart(center: Offset, heartSize: Float) {
+    val half = heartSize * 0.5f
+    val heart = Path().apply {
+        moveTo(center.x, center.y + half * 0.78f)
+        cubicTo(
+            center.x - half * 1.15f, center.y + half * 0.15f,
+            center.x - half * 1.10f, center.y - half * 0.75f,
+            center.x, center.y - half * 0.25f
+        )
+        cubicTo(
+            center.x + half * 1.10f, center.y - half * 0.75f,
+            center.x + half * 1.15f, center.y + half * 0.15f,
+            center.x, center.y + half * 0.78f
+        )
+        close()
+    }
+    drawPath(
+        path = heart,
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFF8AE2), Color(0xFFFF1EAD), Color(0xFFB3006B)),
+            center = Offset(center.x - half * 0.2f, center.y - half * 0.2f),
+            radius = heartSize * 0.7f
+        )
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.75f),
+        radius = heartSize * 0.11f,
+        center = Offset(center.x - half * 0.32f, center.y - half * 0.25f)
+    )
+}
+
+private fun DrawScope.drawFestiveGiftBox(
+    center: Offset,
+    boxWidth: Float,
+    boxHeight: Float,
+    bodyColors: List<Color>,
+    ribbonColor: Color
+) {
+    val left = center.x - boxWidth * 0.5f
+    val top = center.y - boxHeight * 0.5f
+    drawRoundRect(
+        brush = Brush.verticalGradient(bodyColors),
+        topLeft = Offset(left, top + boxHeight * 0.22f),
+        size = Size(boxWidth, boxHeight * 0.78f),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    drawRoundRect(
+        brush = Brush.verticalGradient(bodyColors),
+        topLeft = Offset(left - 2.dp.toPx(), top),
+        size = Size(boxWidth + 4.dp.toPx(), boxHeight * 0.30f),
+        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+    )
+    drawRect(
+        color = ribbonColor,
+        topLeft = Offset(center.x - boxWidth * 0.11f, top),
+        size = Size(boxWidth * 0.22f, boxHeight)
+    )
+    drawCircle(
+        color = ribbonColor,
+        radius = boxWidth * 0.16f,
+        center = Offset(center.x - boxWidth * 0.14f, top - boxHeight * 0.08f),
+        style = Stroke(width = 2.dp.toPx())
+    )
+    drawCircle(
+        color = ribbonColor,
+        radius = boxWidth * 0.16f,
+        center = Offset(center.x + boxWidth * 0.14f, top - boxHeight * 0.08f),
+        style = Stroke(width = 2.dp.toPx())
+    )
+}
+
+private fun DrawScope.drawCornerRoseCluster(center: Offset, accent: Color) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFFFFA8EA), accent, Color(0xFF7B0064)),
+            center = center,
+            radius = 11.dp.toPx()
+        ),
+        radius = 10.dp.toPx(),
+        center = center
+    )
+    drawCircle(
+        color = Color(0xFFFFD84D),
+        radius = 2.8.dp.toPx(),
+        center = Offset(center.x + 8.dp.toPx(), center.y - 8.dp.toPx())
+    )
 }
 
 @Composable

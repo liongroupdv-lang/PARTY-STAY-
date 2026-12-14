@@ -132,9 +132,10 @@
     },
     "VoiceRoom": {
       "title": "VoiceRoom",
-      "description": "Live 10-seat voice party room.",
+      "description": "Live 40-seat voice party room (Seat 0 Owner + Seats 1..39).",
       "type": "object",
       "properties": {
+        "roomCode": { "type": "string" },
         "ownerId": { "type": "string" },
         "ownerName": { "type": "string" },
         "ownerAvatarKey": { "type": "string" },
@@ -143,6 +144,7 @@
         "category": { "type": "string" },
         "roomLevel": { "type": "integer" },
         "heatScore": { "type": "integer" },
+        "seatCount": { "type": "integer" },
         "backgroundTheme": { "type": "string" },
         "passwordProtected": { "type": "boolean" },
         "roomPassword": { "type": "string" },
@@ -150,6 +152,11 @@
         "active": { "type": "boolean" },
         "discoverable": { "type": "boolean" },
         "coHostIds": { "type": "array" },
+        "superAdminIds": { "type": "array" },
+        "adminIds": { "type": "array" },
+        "moderatorIds": { "type": "array" },
+        "adminCanEditInfo": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -157,7 +164,7 @@
     },
     "RoomSeat": {
       "title": "RoomSeat",
-      "description": "Microphone seat 1..10 inside a live voice room.",
+      "description": "Microphone seat 0..39 inside a live 40-seat voice room.",
       "type": "object",
       "properties": {
         "roomId": { "type": "string" },
@@ -166,6 +173,7 @@
         "occupantName": { "type": "string" },
         "occupantAvatarKey": { "type": "string" },
         "occupantVipLevel": { "type": "integer" },
+        "occupantIsPremium": { "type": "boolean" },
         "occupantBadge": { "type": "string" },
         "occupantFrameId": { "type": "string" },
         "muted": { "type": "boolean" },
@@ -176,6 +184,66 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["roomId", "seatNumber", "occupantUid", "muted", "locked", "speaking", "hostUid", "active", "updatedAt"]
+    },
+    "RoomAnnouncement": {
+      "title": "RoomAnnouncement",
+      "description": "Room announcement entry authored by room staff.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "message": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" }
+      },
+      "required": ["roomId", "authorUid", "authorName", "message"]
+    },
+    "RoomKickLog": {
+      "title": "RoomKickLog",
+      "description": "Immutable room kick log with unban status metadata.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorPartyId": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "targetName": { "type": "string" },
+        "targetPartyId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "unbannedByUid": { "type": "string" },
+        "unbannedByName": { "type": "string" },
+        "unbannedAtMillis": { "type": "integer" },
+        "createdAtMillis": { "type": "integer" }
+      },
+      "required": ["roomId", "actorUid", "targetUid", "reason", "status", "createdAtMillis"]
+    },
+    "RoomBan": {
+      "title": "RoomBan",
+      "description": "Room-level permanent ban record enforced until unbanned by room admin.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "userId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "targetPartyId": { "type": "string" },
+        "kickedByUid": { "type": "string" },
+        "kickedByName": { "type": "string" },
+        "kickedByPartyId": { "type": "string" },
+        "kickedByRole": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "kickedAtMillis": { "type": "integer" },
+        "unbannedByUid": { "type": "string" },
+        "unbannedByName": { "type": "string" },
+        "unbannedAtMillis": { "type": "integer" }
+      },
+      "required": ["roomId", "userId", "status", "kickedAtMillis"]
     },
     "RoomMessage": {
       "title": "RoomMessage",
@@ -412,7 +480,10 @@
     "/user_public/{userId}/follows/{followerUid}": { "schema": { "$ref": "#/entities/FollowRecord" }, "description": "Follow graph." },
     "/user_public/{userId}/visitors/{visitorUid}": { "schema": { "$ref": "#/entities/VisitorRecord" }, "description": "Recent profile visitors." },
     "/rooms/{roomId}": { "schema": { "$ref": "#/entities/VoiceRoom" }, "description": "Live voice party rooms." },
-    "/rooms/{roomId}/seats/{seatId}": { "schema": { "$ref": "#/entities/RoomSeat" }, "description": "10 microphone seats per room." },
+    "/rooms/{roomId}/seats/{seatId}": { "schema": { "$ref": "#/entities/RoomSeat" }, "description": "40 microphone seats (0..39) per room." },
+    "/rooms/{roomId}/announcements/{annId}": { "schema": { "$ref": "#/entities/RoomAnnouncement" }, "description": "Live room announcements." },
+    "/rooms/{roomId}/kick_logs/{logId}": { "schema": { "$ref": "#/entities/RoomKickLog" }, "description": "Room kick audit logs." },
+    "/rooms/{roomId}/bans/{banUid}": { "schema": { "$ref": "#/entities/RoomBan" }, "description": "Permanent room-level bans until unbanned by room admin." },
     "/rooms/{roomId}/messages/{messageId}": { "schema": { "$ref": "#/entities/RoomMessage" }, "description": "Live room messages and gift alerts." },
     "/rooms/{roomId}/participants/{uid}": { "schema": { "$ref": "#/entities/RoomParticipant" }, "description": "Online users in room." },
     "/chats/{chatId}": { "schema": { "$ref": "#/entities/PrivateChatThread" }, "description": "Private 1:1 chat threads." },
@@ -422,6 +493,13 @@
     "/families/{familyId}/members/{memberUid}": { "schema": { "$ref": "#/entities/FamilyMember" }, "description": "Family members." },
     "/agencies/{agencyId}": { "schema": { "$ref": "#/entities/Agency" }, "description": "Talent agencies." },
     "/agencies/{agencyId}/hosts/{hostUid}": { "schema": { "$ref": "#/entities/AgencyHost" }, "description": "Agency host roster." },
+    "/agencies/{agencyId}/invitations/{inviteId}": { "schema": { "type": "object" }, "description": "Agency host invitations." },
+    "/agencies/{agencyId}/host_requests/{requestId}": { "schema": { "type": "object" }, "description": "Pending and reviewed host applications." },
+    "/agencies/{agencyId}/withdrawals/{withdrawalId}": { "schema": { "type": "object" }, "description": "Host and owner USD withdrawal requests." },
+    "/agencies/{agencyId}/earnings/{earningId}": { "schema": { "type": "object" }, "description": "Historical agency earnings ledger." },
+    "/agencies/{agencyId}/removals/{removalId}": { "schema": { "type": "object" }, "description": "Immutable host removal audit logs." },
+    "/agencies/{agencyId}/notices/{noticeId}": { "schema": { "type": "object" }, "description": "Strictly isolated agency notice board posts." },
+    "/agency_transfers/{transferId}": { "schema": { "type": "object" }, "description": "Cross-agency host transfer requests." },
     "/store_catalog/{itemId}": { "schema": { "$ref": "#/entities/StoreCatalogItem" }, "description": "Gifts, vehicles, VIPs, badges." },
     "/wallet_transactions/{txId}": { "schema": { "$ref": "#/entities/WalletTransaction" }, "description": "Wallet ledger." },
     "/wallet_requests/{reqId}": { "schema": { "$ref": "#/entities/WalletRequest" }, "description": "Admin approval requests." },
